@@ -1,0 +1,14 @@
+# secrets: never commit
+.env
+.env.*
+!.env.example
+
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# local scratch runs (held-out runs live in runs/ and traces/ and ARE committed)
+.scratch/
+jobs/

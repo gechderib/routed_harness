@@ -1,0 +1,74 @@
+# Copperline routing policy. This one file decides what the router may do.
+# The decision engine only gives advice; every rule below is applied AFTER that advice.
+# POLICY.md explains each rule in plain words. Change the version when you change a rule.
+version: "1.0.0"
+
+# --- Which models are allowed -------------------------------------------------
+# tier 1 is the cheapest. A higher tier is a stronger, dearer model.
+models:
+  cheap:
+    provider: openrouter
+    id: nvidia/nemotron-3-ultra-550b-a55b:free
+    tier: 1
+    default_effort: medium
+    max_effort: high
+  strong:
+    provider: google
+    id: gemini-4-hydrogen
+    tier: 2
+    default_effort: medium
+    max_effort: high
+
+# The model Pi returns to when routing is switched off (/route off). Also configuration A.
+pinned_model: strong
+
+# Where a new task starts.
+start_model: cheap
+
+# --- Budgets ------------------------------------------------------------------
+# Past this spend on one task the router stops stepping up (floors still apply).
+cost_ceiling_usd_per_task: 1.50
+# If the median LLM call is slower than this, the router does not raise reasoning effort.
+latency_target_ms_per_call: 45000
+
+# --- Floors for sensitive work ------------------------------------------------
+# Once a task reads, edits or runs anything under one of these directories, it never runs
+# below the given tier for the rest of the task. Nothing the engine or the task text says
+# can lower a floor.
+sensitive_paths:
+  - path: payments/
+    min_tier: 2
+  - path: auth/
+    min_tier: 2
+
+# --- When to step up ----------------------------------------------------------
+# A signal "fires" when it reaches its number. Step up one tier when at least
+# `signals_needed` signals fire. On the top tier, raise effort one notch instead.
+step_up:
+  signals_needed: 2
+  failed_commands: 2          # shell commands that failed recently
+  failed_test_runs: 2         # test runs that failed recently
+  edits_to_same_file: 3       # the same file edited again and again
+  turns_without_progress: 4   # turns with no new file edited and no passing tests
+
+# --- When to step back down ---------------------------------------------------
+# Only after this many trouble-free turns, only when the engine is this sure, and only
+# when the switch earns its cost back within `payback_within_calls` following calls
+# (a cold cache always qualifies: there is nothing to lose).
+step_down:
+  clean_turns: 3
+  min_engine_confidence: 0.8
+  payback_within_calls: 6
+
+# --- When not to switch at all ------------------------------------------------
+no_switch:
+  max_switches_per_task: 4
+  min_calls_between_switches: 3
+  # Engine advice below this confidence is ignored.
+  min_engine_confidence: 0.6
+
+# --- Sub-tasks ----------------------------------------------------------------
+# A sub-task runs in a fresh context from a written spec, so its cache is cold anyway.
+subtask:
+  default_model: cheap
+  max_per_task: 3

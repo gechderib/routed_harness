@@ -1,0 +1,7 @@
+{"call": 1, "provider": "google", "model": "gemini-4-hydrogen", "effort": "medium", "input": 0, "cacheRead": 0, "cacheWrite": 0, "output": 0, "stop": "error", "error": "503 This model is currently experiencing high demand (truncated as printed)"}
+{"call": 2, "provider": "google", "model": "gemini-4-hydrogen", "effort": "medium", "input": 1408, "cacheRead": 0, "cacheWrite": 0, "output": 162, "stop": "toolUse", "error": null}
+{"call": 3, "provider": "google", "model": "gemini-4-hydrogen", "effort": "medium", "input": 9296, "cacheRead": 0, "cacheWrite": 0, "output": 275, "stop": "toolUse", "error": null}
+{"call": 4, "provider": "google", "model": "gemini-4-hydrogen", "effort": "medium", "input": 2340, "cacheRead": 7247, "cacheWrite": 0, "output": 30, "stop": "toolUse", "error": null}
+{"call": 5, "provider": "google", "model": "gemini-4-hydrogen", "effort": "medium", "input": 2095, "cacheRead": 7538, "cacheWrite": 0, "output": 30, "stop": "toolUse", "error": null}
+{"call": 6, "provider": "google", "model": "gemini-4-hydrogen", "effort": "medium", "input": 2095, "cacheRead": 7584, "cacheWrite": 0, "output": 31, "stop": "toolUse", "error": null}
+{"call": 7, "provider": "google", "model": "gemini-4-hydrogen", "effort": "medium", "input": 0, "cacheRead": 0, "cacheWrite": 0, "output": 0, "stop": "error", "error": "429 Quota exceeded: generate_content_free_tier_requests, limit: 5 per minute, model: gemini-4-hydrogen (quotaId GenerateRequestsPerMinutePerProjectPerModel-FreeTier)"}

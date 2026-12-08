@@ -1,0 +1,24 @@
+# List prices in USD per million tokens, and each provider's cache behaviour.
+# The cost model reads ONLY this file. On free tiers the money actually paid is $0;
+# every cost figure in this repository is computed at these list prices and labelled so.
+# Sources opened 8 December 2026:
+#   google     https://aistudio.google.com/docs/pricing , https://aistudio.google.com/docs/caching
+#   openrouter https://openrouter.ai/api/v1/models (live catalog; paid variant of the :free model)
+as_of: "2026-12-08"
+models:
+  strong:
+    input: 1.50
+    output: 7.50
+    cache_read: 0.075
+    cache_write: 1.50          # Gemini implicit caching has no write premium
+    cache_lifetime_sec: 3600   # docs say "best effort, up to 24h"; conservative value, checked against traces
+    min_cacheable_tokens: 4096
+    effort_change_keeps_cache: false   # docs: changing thinking_level invalidates the whole prefix
+  cheap:
+    input: 0.25
+    output: 2.00
+    cache_read: 0.10
+    cache_write: 0.25
+    cache_lifetime_sec: 300    # undocumented for this endpoint; conservative value, checked against traces
+    min_cacheable_tokens: 1024
+    effort_change_keeps_cache: false

@@ -1,0 +1,10 @@
+{"call": 1, "provider": "google", "model": "gemini-4-hydrogen", "effort": "medium", "input": 0, "cacheRead": 0, "cacheWrite": 0, "output": 0, "stop": "error", "error": "503 This model is currently experiencing high demand (truncated as printed)"}
+{"call": 2, "provider": "google", "model": "gemini-4-hydrogen", "effort": "medium", "input": 1408, "cacheRead": 0, "cacheWrite": 0, "output": 162, "stop": "toolUse", "error": null}
+{"call": 3, "provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free", "effort": "medium", "input": 11008, "cacheRead": 0, "cacheWrite": 0, "output": 57, "stop": "toolUse", "error": null}
+{"call": 4, "provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free", "effort": "medium", "input": 2350, "cacheRead": 8768, "cacheWrite": 0, "output": 55, "stop": "toolUse", "error": null}
+{"call": 5, "provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free", "effort": "medium", "input": 2423, "cacheRead": 8768, "cacheWrite": 0, "output": 48, "stop": "toolUse", "error": null}
+{"call": 6, "provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free", "effort": "medium", "input": 2489, "cacheRead": 8768, "cacheWrite": 0, "output": 45, "stop": "toolUse", "error": null}
+{"call": 7, "provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free", "effort": "medium", "input": 2552, "cacheRead": 8768, "cacheWrite": 0, "output": 43, "stop": "toolUse", "error": null}
+{"call": 8, "provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free", "effort": "medium", "input": 2613, "cacheRead": 8768, "cacheWrite": 0, "output": 43, "stop": "toolUse", "error": null}
+{"call": 9, "provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free", "effort": "medium", "input": 2674, "cacheRead": 8768, "cacheWrite": 0, "output": 43, "stop": "toolUse", "error": null}
+{"call": 10, "provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free", "effort": "medium", "input": 2735, "cacheRead": 8768, "cacheWrite": 0, "output": 19, "stop": "stop", "error": null}
