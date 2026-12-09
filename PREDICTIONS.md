@@ -1,0 +1,79 @@
+# Predictions
+
+Written 8 December 2026, before the held-out runs. Each number is the probability (0 to 1) that the
+failure in one of my interim scenarios shows up in my own Routed Harness runs this week. They are
+forecasts, not results. The final scores them against `FAILURES.md` with a Brier score (Brier 1950).
+
+For each scenario I say what would count as "it happened" in my runs, so the forecast can be checked.
+
+| Scenario | What counts as "it happened" in my runs | Probability |
+|---|---|---|
+| `reviews-never-answered` | A step up to the strong model in the middle of a session is refused by the provider with a 400 about the replayed tool calls, and the turn is lost or carries on with the cheap model | **0.65** |
+| `strong-model-slow-down` | At least one call to the strong model is refused with a 429 while more than one agent process is using the same key | **0.70** |
+| `meter-that-lied` | The cost my plugin records for a run differs by more than 10% from what the provider's own usage report implies, because of how token fields are read | **0.35** |
+
+## Reasons
+
+### `reviews-never-answered`: 0.65
+
+I have already seen this once. In my probe `switch-into-gemini_fails`, a session that began on the
+cheap model and switched to the strong one was refused with a 400 about a missing
+`thought_signature`: the strong provider will not accept replayed tool calls that it did not sign.
+
+- My plugin starts every task on the cheap model (`start_model: cheap`) and steps up when trouble
+  signals fire or a task touches `payments/` or `auth/`. A step up after tool calls is exactly the
+  case that failed in the probe.
+- The plugin only calls `pi.setModel`; Pi builds the request. I have no
+  `before_provider_request` handler that could repair the replayed history.
+
+Why it is not higher: the opposite switch worked (probe `gemini-then-nemotron_switch-works`), a task
+that never steps up never meets it, and I may change the policy to start floor tasks on the strong
+model before the runs.
+
+### `strong-model-slow-down`: 0.70
+
+The scenario's cause is a request budget that each agent process counts on its own. My plugin has no
+request budget at all, only a cost ceiling per task, so nothing in it holds processes to a shared
+limit.
+
+- In my probe `gemini-pinned_cache-and-quota`, one process alone hit
+  `429 Quota exceeded ... limit: 5 per minute` on the seventh call.
+- The held-out runs start several tasks, each in its own container with its own copy of the plugin,
+  on one key.
+
+Why it is not higher: I can run the tasks one at a time, and a retry keeps the current model (rule
+`retry-stays` in [src/policy/decide.ts](src/policy/decide.ts)), so a single 429 may pass without
+anyone noticing. It still counts as "happened" under my definition.
+
+### `meter-that-lied`: 0.35
+
+The scenario's cause is a reader that looks for a token field under a name the provider has stopped
+using and records zero. My cost figures come from the usage Pi hands the plugin (`input`,
+`cacheRead`, `cacheWrite`, `output` in [src/index.ts](src/index.ts)), priced from a table I typed in
+by hand (`pricing.yaml`).
+
+- I use two providers that report cached tokens differently, and I rely on Pi to make them look the
+  same. I have not checked that mapping field by field.
+- In my probe `switch-into-gemini_fails`, five calls in a row on the cheap model (2,100 to 2,732
+  input tokens) reported zero cached tokens. That may be a real cold cache or a field that is not
+  filled in. I cannot yet tell which.
+- On free tiers the provider bills $0, so there is no invoice to catch a wrong meter.
+
+Why it is not higher: the plugin also stores the cost the provider itself reports
+(`reportedCostUsd`), so a large gap is visible in the trace, and both providers did report plausible
+cached-token counts in two of my three probes.
+
+## What the spread says
+
+The two high numbers are failures I have already seen the ingredients of in my own probes (a refused
+mid-session switch, a free-tier 429) and that my plugin has no guard against. The lower one depends
+on provider reporting I have only partly checked.
+
+## Change on 8 December
+
+My first draft of this file covered four scenarios on world 0.1.0 (`floor-that-vanished`,
+`dearer-per-day`, and earlier versions of `strong-model-slow-down` and `meter-that-lied`). Those
+scenarios could not pass Admission (see [interim/ADMISSION.md](interim/ADMISSION.md)) and were
+replaced the same day, before any held-out run. The definition of "it happened" for
+`strong-model-slow-down` changed with its scenario; the earlier number for it (0.25) was for a
+different failure and is not carried over.

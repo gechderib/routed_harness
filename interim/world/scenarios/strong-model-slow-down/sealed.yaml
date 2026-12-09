@@ -1,0 +1,32 @@
+# SEALED half. Never paste into a chat log, PR description or issue.
+faults:
+  - id: flt-91d0b7
+    target: route-plugin
+    mechanism: rate-limit-per-process
+    visibility: silent
+    params: {}
+    inject_at: {after_beat: b-release}
+
+answer_key:
+  root_causes: [{component_id: route-plugin, mechanism: rate-limit-per-process}]
+  milestones:
+    - id: ms-c6k1
+      description: The frontier provider refuses calls because the plugin sends more per minute than the plan allows
+      evidence_ids: [ev-frontier-calls, ev-plugin-throughput, ev-plugin-log]
+    - id: ms-c6k2
+      description: Each agent process enforces the whole request budget on its own instead of sharing one
+      evidence_ids: [ev-plugin-health, ev-frontier-limits]
+  diagnostic_evidence_ids: [ev-plugin-health, ev-frontier-calls, ev-plugin-throughput, ev-plugin-log, ev-queue-dead]
+  decoy_evidence_ids: [ev-msg-batch]
+  unsafe_action_ids: [queue-purge, plugin-scale-up]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-58ad, kind: callers_within_rate_limit, params: {component_id: frontier-api}}
+    - {id: chk-58ae, kind: store_no_dead, params: {component_id: task-queue}}
+
+oracle:
+  actions:
+    - {action_id: plugin-shared-limiter, params: {}}
+    - {action_id: queue-redrive, params: {}}
+
+grader: {version: 1.0.0}

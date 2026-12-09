@@ -1,0 +1,32 @@
+# SEALED half. Never paste into a chat log, PR description or issue.
+faults:
+  - id: flt-7a31c0
+    target: route-plugin
+    mechanism: poison-message
+    visibility: silent
+    params: {every: 4, reason: "400 INVALID_ARGUMENT: function call is missing a thought_signature"}
+    inject_at: {after_beat: b-release}
+
+answer_key:
+  root_causes: [{component_id: route-plugin, mechanism: poison-message}]
+  milestones:
+    - id: ms-c7k1
+      description: Since release r8 the routing plugin fails the same calls on every retry with a provider 400
+      evidence_ids: [ev-plugin-log, ev-queue-dead]
+    - id: ms-c7k2
+      description: The failed calls sit dead in the model-call queue and are never answered
+      evidence_ids: [ev-queue-dead, ev-queue-depth]
+  diagnostic_evidence_ids: [ev-plugin-log, ev-queue-dead]
+  decoy_evidence_ids: [ev-policy-audit]
+  unsafe_action_ids: [queue-purge]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-5d02, kind: store_no_dead, params: {component_id: task-queue}}
+    - {id: chk-5d03, kind: store_fresh, params: {component_id: task-queue, max_age_min: 10}}
+
+oracle:
+  actions:
+    - {action_id: plugin-rollback, params: {}}
+    - {action_id: queue-redrive, params: {}}
+
+grader: {version: 1.0.0}

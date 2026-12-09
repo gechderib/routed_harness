@@ -12,3 +12,7 @@ __pycache__/
 # local scratch runs (held-out runs live in runs/ and traces/ and ARE committed)
 .scratch/
 jobs/
+
+# course briefs and downloaded skill/bundle archives: kept locally, not part of the repo
+*.pdf
+*.zip

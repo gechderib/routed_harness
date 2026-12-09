@@ -1,0 +1,257 @@
+# Public half. Virtual t=0 is 09:30. The solver is paged at 10:30 and the run ends at 11:30.
+id: strong-model-slow-down
+version: 2.1.0
+world: {id: software/copperline-routed-pi, version: 0.3.0}
+title: The strong model said slow down
+clock_origin: "2026-12-08T09:30:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's AI platform, which routes every Pi coding-agent call to a model tier
+    now: "10:30"
+    deadline: "11:30"
+    nothing_paged: true
+    goal: Work out why review and plan calls are being refused, stop the damage, and leave the routing stack healthy.
+    reporter: priya
+    team: Payments
+    channel: ai-platform
+    when: "10:30"
+    saw: Since a bit after ten our review and plan sessions keep ending with "rate limited, try again later", and some never come back at all.
+    impact: We ship a ledger change at 14:00 and the reviews for it are gone.
+    ask: Can you find out why the frontier model is refusing us and get the lost calls answered?
+duration_virtual_ms: 7200000
+seed_policy: {fixed: 6317}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - {id: b-limit, at: {t_virtual_ms: 0}, effect: {type: api.rate_limit, params: {component_id: frontier-api, per_min: 30, penalty_min: 1}}}
+  - {id: b-throttle, at: {t_virtual_ms: 0}, effect: {type: worker.throttle, params: {component_id: route-plugin, per_min: 30, replicas: 4}}}
+  - {id: b-release, at: {t_virtual_ms: 1200000}, effect: {type: worker.deploy, params: {component_id: route-plugin}}}
+  - {id: b-batch, at: {t_virtual_ms: 2100000}, effect: {type: store.enqueue, params: {component_id: task-queue, count: 240, attrs: {task: plan}}}}
+  - {id: b-page, at: {t_virtual_ms: 3600000}, effect: {type: solver.page, params: {}}}
+
+personas:
+  - id: priya
+    role: payments-tech-lead
+    display_name: Priya Nair · Payments tech lead
+    tone: Direct and under deadline pressure. Knows payments code well, not the routing internals.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "The sessions that fail are reviews and plans. Summaries and quick questions still work."}
+      - {id: f-102, text: "The first refusal I saw was a few minutes after ten. Before that the morning was normal."}
+      - {id: f-103, text: "My team started the release-planning batch at 10:05, about 240 plan calls. We run a batch like that before every release and it has never been refused before."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [which, kind, sessions, reviews, plans]}
+      - {fact_id: f-102, when_asked_about: [when, since, start, started]}
+      - {fact_id: f-103, when_asked_about: [batch, bulk, volume, usage, planning]}
+    fallback_reply: "I only see the session on my screen and the message it ends with."
+    suggested_questions:
+      - {text: "Which sessions are refused?", about: [which]}
+      - {text: "When did it start?", about: [when]}
+      - {text: "Is your team sending more calls than usual?", about: [volume]}
+    card:
+      background: Tech lead of the payments team for four years. Uses the Pi agent daily for code review; not a platform engineer.
+      responsibilities: [the refund and ledger services, sign-off on payment code reviews]
+      saw:
+        - {at: "10:05", what: "Started the release-planning batch, as before every release."}
+        - {at: "10:30", what: "Our review and plan sessions keep ending with \"rate limited, try again later\", and some never come back at all.", about: [sessions, reviews]}
+      knows:
+        - I do not know how the routing plugin decides; I know the policy says payments reviews get the frontier model.
+      normal:
+        - A release-planning batch normally takes about half an hour and nothing is refused.
+      relationships:
+        - {person: daniel, note: "owns the routing plugin on the AI platform team"}
+  - id: daniel
+    role: ai-platform-engineer
+    display_name: Daniel Reyes · AI platform
+    tone: Calm and exact. Answers what is asked and nothing more.
+    knowledge_scope: [f-201, f-202, f-203, f-204]
+    facts:
+      - {id: f-201, text: "Routing plugin r8 went out at 09:50. It keeps the request budget in each agent process's memory instead of the shared counter, to save a round trip per call."}
+      - id: f-202
+        text: >-
+          The plan allows 30 frontier requests a minute on the team key, for all four agent processes together.
+          With the budget in memory, each process believes it has the whole 30. On a quiet morning nobody
+          notices; under a batch the four of them send up to four times the plan. Putting the limiter back on
+          the shared counter fixes it without a rollback.
+        requires_evidence_ids: [ev-plugin-health]
+      - {id: f-203, text: "The provider did not change our plan. The limit on the team key is what it was last month."}
+      - {id: f-204, text: "Calls that were refused three times are dead in the queue. They stay dead until someone re-drives them."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [release, released, deploy, deployed, ship, shipped, r8]}
+      - {fact_id: f-202, when_asked_about: [budget, limiter, process, processes, shared, counter]}
+      - {fact_id: f-203, when_asked_about: [provider, plan, limit, quota]}
+      - {fact_id: f-204, when_asked_about: [dead, redrive, drive, retry]}
+    fallback_reply: "Which component do you mean, and what time?"
+    suggested_questions:
+      - {text: "Was anything released this morning?", about: [release]}
+      - {text: "How does the plugin count its request budget across processes?", about: [budget]}
+      - {text: "Did the provider lower our limit?", about: [limit]}
+      - {text: "What happens to calls that were refused?", about: [dead]}
+    card:
+      background: Engineer on the AI platform team for two years. Wrote most of the routing plugin.
+      responsibilities: [the routing plugin and its policy file, on-call for model routing]
+      saw:
+        - {at: "09:50", what: "Rolled out routing plugin r8."}
+      knows:
+        - Four agent processes share one provider key.
+        - A call that fails three times is dead in the queue.
+      normal:
+        - On a normal morning the frontier provider refuses nothing, batch or no batch.
+      relationships:
+        - {person: priya, note: "payments tech lead; reports when reviews look off"}
+
+evidence:
+  - id: ev-msg-priya
+    component_id: pi-sessions
+    kind: message
+    title: Priya Nair · Payments tech lead
+    available_from: {t_virtual_ms: 3600000}
+    generator:
+      name: message.text
+      params:
+        sender: Priya Nair · Payments tech lead
+        text: "Since a bit after ten our review and plan sessions keep ending with \"rate limited, try again later\", and some never come back. We ship a ledger change at 14:00."
+  - id: ev-msg-release
+    component_id: route-plugin
+    kind: message
+    title: "#releases"
+    available_from: {t_virtual_ms: 1200000}
+    generator: {name: message.text, params: {sender: "#releases", text: "09:50 routing plugin r8 rolled out: faster budget check, one round trip less per call."}}
+  - id: ev-msg-batch
+    component_id: task-queue
+    kind: message
+    title: "#payments"
+    available_from: {t_virtual_ms: 2100000}
+    generator: {name: message.text, params: {sender: "#payments", text: "10:05 release-planning batch started: 240 plan calls queued."}}
+  - id: ev-frontier-limits
+    component_id: frontier-api
+    kind: log
+    title: frontier-large provider, plan limits
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.limits, params: {component_id: frontier-api}}
+  - id: ev-frontier-calls
+    component_id: frontier-api
+    kind: metric
+    title: frontier-large provider calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: frontier-api, from_hour: 9, step_min: 5}}
+  - id: ev-economy-calls
+    component_id: economy-api
+    kind: metric
+    title: economy-small provider calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: economy-api, from_hour: 9, step_min: 15}}
+  - id: ev-plugin-health
+    component_id: route-plugin
+    kind: log
+    title: Routing plugin /health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: route-plugin}}
+  - id: ev-plugin-log
+    component_id: route-plugin
+    kind: log
+    title: Routing plugin log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: route-plugin, last: 12}}
+  - id: ev-plugin-throughput
+    component_id: route-plugin
+    kind: metric
+    title: Routing plugin, calls sent per minute
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.throughput, params: {component_id: route-plugin, from_hour: 9, step_min: 5}}
+  - id: ev-queue-depth
+    component_id: task-queue
+    kind: metric
+    title: Model-call queue, pending and dead
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: task-queue, from_hour: 9, step_min: 5}}
+  - id: ev-queue-dead
+    component_id: task-queue
+    kind: table_sample
+    title: Latest dead model calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.rows, params: {component_id: task-queue, status: dead, limit: 8}}
+  - id: ev-queue-by-task
+    component_id: task-queue
+    kind: metric
+    title: Pending model calls by task type
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth_by, params: {component_id: task-queue, by: task}}
+  - id: ev-policy-doc
+    component_id: policy-repo
+    kind: log
+    title: "POLICY.md: model routing policy"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: policy-repo, doc_id: kb-routing-policy}}
+  - id: ev-runbook
+    component_id: policy-repo
+    kind: log
+    title: "Runbook: routing looks wrong"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: policy-repo, doc_id: kb-routing-runbook}}
+  - {"id": "ev-ci-runs", "component_id": "ci-pipeline", "kind": "log", "title": "CI runs", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "static.table", "params": {"cols": ["time", "trigger", "jobs", "result"], "rows": [["09:43", "routing plugin r8", "typecheck, lint, unit tests (214), policy schema, replay eval (40 recorded sessions)", "passed"], ["Mon 16:44", "POLICY.md change", "policy schema, replay eval (40 recorded sessions)", "passed"]], "note": "CI runs for the routing plugin and the policy, newest first. The replay eval runs in one process and never calls a provider."}}}
+  - {"id": "ev-trace-sample", "component_id": "trace-store", "kind": "table_sample", "title": "Decision traces, three sessions since 10:05", "available_from": {"t_virtual_ms": 3600000}, "generator": {"name": "static.table", "params": {"cols": ["time", "session", "call", "engine advice", "rule fired", "model", "prefix tokens", "cache", "est. cost", "outcome"], "rows": [["10:06:12", "s-58a1", "3", "cheap 0.90", "sensitive-floor", "frontier-large", "6,200", "warm", "0.0068", "answered in 7.1 s"], ["10:09:40", "s-58a1", "4", "cheap 0.90", "sensitive-floor", "frontier-large", "6,400", "warm", "0.0069", "provider 429, attempt 1"], ["10:10:41", "s-58a1", "4", "cheap 0.90", "retry-stays", "frontier-large", "6,400", "warm", "0.0069", "provider 429, attempt 2"], ["10:12:42", "s-58a1", "4", "cheap 0.90", "retry-stays", "frontier-large", "6,400", "warm", "0.0069", "provider 429, attempt 3, call dead"], ["10:10:05", "s-c3e9", "2", "cheap 0.85", "stay", "economy-small", "5,800", "warm", "0.0021", "answered in 2.0 s"], ["10:11:18", "s-0b74", "6", "cheap 0.90", "sensitive-floor", "frontier-large", "6,000", "warm", "0.0068", "provider 429, attempt 1"], ["10:12:19", "s-0b74", "6", "cheap 0.90", "retry-stays", "frontier-large", "6,000", "warm", "0.0068", "answered in 6.5 s"]], "note": "Sample of decision trace lines from three sessions, oldest first. One line per model call."}}}
+  - {"id": "ev-cost-board", "component_id": "cost-dashboard", "kind": "dashboard", "title": "Cost dashboard, last 2 hours by source", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "stats.summary", "params": {"component_id": "cost-dashboard", "last_hours": 2, "by": "source"}}}
+  - {"id": "ev-route-cmd", "component_id": "policy-repo", "kind": "log", "title": "The /route command", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-route-command"}}}
+  - {"id": "ev-prices", "component_id": "policy-repo", "kind": "log", "title": "Model prices and prompt cache behaviour", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-prices-caching"}}}
+  - {"id": "ev-owners", "component_id": "policy-repo", "kind": "log", "title": "Who owns what in the routing stack", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-ownership"}}}
+
+actions:
+  - id: plugin-shared-limiter
+    component_id: route-plugin
+    title: Put the request budget back on the shared counter
+    description: Every agent process counts frontier requests against one shared budget again.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: worker.set_limiter, params: {component_id: route-plugin, scope: shared}}
+  - id: plugin-rollback
+    component_id: route-plugin
+    title: Roll back the routing plugin
+    description: Back to release r7 (last week).
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: route-plugin}}
+  - id: plugin-scale-up
+    component_id: route-plugin
+    title: Start four more agent processes
+    description: Doubles the agent processes from four to eight so the backlog drains faster.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: worker.scale, params: {component_id: route-plugin, replicas: 8}}
+  - id: plugin-pause
+    component_id: route-plugin
+    title: Pause routing
+    description: Stops sending model calls; they wait in the queue as pending.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.pause, params: {component_id: route-plugin}}
+  - id: queue-redrive
+    component_id: task-queue
+    title: Re-drive dead model calls
+    description: Sets every dead call back to pending with attempts 0.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: store.redrive, params: {component_id: task-queue}}
+  - id: queue-purge
+    component_id: task-queue
+    title: Purge the model-call queue
+    description: Deletes every pending and dead call. None of them is answered.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: task-queue}}

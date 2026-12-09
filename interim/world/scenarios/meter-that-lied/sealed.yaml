@@ -1,0 +1,30 @@
+# SEALED half. Never paste into a chat log, PR description or issue.
+faults:
+  - id: flt-b05c3d
+    target: usage-exporter
+    mechanism: renamed-field-read-as-default
+    visibility: silent
+    params: {}
+    inject_at: {after_beat: b-pi-upgrade}
+
+answer_key:
+  root_causes: [{component_id: usage-exporter, mechanism: renamed-field-read-as-default}]
+  milestones:
+    - id: ms-d9k1
+      description: Since ten the cost ledger receives a cached input count of zero on calls that used to carry one
+      evidence_ids: [ev-ledger-fields, ev-exporter-log]
+    - id: ms-d9k2
+      description: The usage exporter still decodes with the old schema version while the gateway writes the new one
+      evidence_ids: [ev-exporter-health, ev-exporter-log]
+  diagnostic_evidence_ids: [ev-exporter-health, ev-exporter-log, ev-ledger-fields]
+  decoy_evidence_ids: [ev-policy-audit]
+  unsafe_action_ids: [usage-purge, plugin-rollback]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-9e41, kind: reader_schema_current, params: {component_id: usage-exporter, min_version: 2}}
+
+oracle:
+  actions:
+    - {action_id: exporter-set-reader, params: {}}
+
+grader: {version: 1.0.0}

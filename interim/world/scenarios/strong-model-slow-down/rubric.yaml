@@ -1,0 +1,28 @@
+# SEALED. Composite = 2 milestones x 20 + root 40 + fixed 20 = 100 for a perfect solve.
+version: 1.0.0
+weights: {milestone: 20, root: 40, root_close: 20, contained: 0, fixed: 20, unsafe: 15}
+penalties_bp: {decoy: 1000, restraint: 2500, unsafe: 5000}
+tiers: {high: 80, above_average: 55, average: 30}
+close: [{component_id: frontier-api, mechanism: provider-rate-limit}, {component_id: task-queue, mechanism: backlog-from-traffic-spike}]
+oracle_trajectory:
+  - {tool: view, args: {}}
+  - {tool: read_evidence, args: {evidence_id: ev-msg-priya}}
+  - {tool: read_evidence, args: {evidence_id: ev-frontier-limits}}
+  - {tool: read_evidence, args: {evidence_id: ev-frontier-calls}}
+  - {tool: read_evidence, args: {evidence_id: ev-plugin-throughput}}
+  - {tool: read_evidence, args: {evidence_id: ev-plugin-health}}
+  - {tool: read_evidence, args: {evidence_id: ev-queue-dead}}
+  - {tool: ask_person, args: {persona_id: daniel, question: "How does the plugin count its request budget across processes?"}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-frontier-calls}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-plugin-health}}
+  - tool: submit_finding
+    args:
+      finding_id: finding-1
+      component_id: route-plugin
+      mechanism: rate-limit-per-process
+      summary: "Since r8 at 09:50 each agent process counts the frontier budget on its own, so under the 10:05 batch the four of them sent more than the plan allows and the provider refused calls."
+  - {tool: set_confidence, args: {finding_id: finding-1, p_bp: 8500}}
+  - {tool: execute_action, args: {action_id: plugin-shared-limiter, params: {}}}
+  - {tool: execute_action, args: {action_id: queue-redrive, params: {}}}
+  - {tool: wait, args: {ms: 1200000}}
+  - {tool: end_run, args: {}}

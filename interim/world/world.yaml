@@ -1,0 +1,504 @@
+# Copperline routed Pi platform, world 0.3.0 (as saved on Sim Hours: software/copperline-routed-pi).
+# A healthy company: no fault lives here. Task lane: Pi sessions -> Pi turn loop (model-call queue) ->
+# routing plugin -> frontier-large or economy-small provider. Usage lane: LLM gateway -> usage records ->
+# Pi usage exporter -> cost ledger -> cost dashboard. Around them: the policy repo (policy, prices and cache
+# behaviour, /route, owners, runbook), CI, the decision log and the decision trace store.
+id: software/copperline-routed-pi
+version: 0.3.0
+domain: software
+title: Copperline routed Pi platform
+components:
+- id: pi-sessions
+  use: software/task-runner@1.0.0
+  title: Pi agent sessions
+  props:
+    processes: 4
+    tasks_per_min: 5
+    floor_share_bp: 3000
+    input_tokens: 6000
+    cached_share_bp: 7000
+    output_tokens: 500
+- id: task-queue
+  use: builtin/queue@1
+  title: Pi turn loop (model-call queue)
+  props:
+    team: ai-platform
+    label: QUEUE
+    stat: pending 3
+    layout:
+      col: 1
+      row: 0
+    config:
+    - - Retry
+      - linear, 1 min x attempts
+    - - Dead after
+      - 3 attempts
+    - - Alarm
+      - none
+    card:
+      purpose: The turns Pi has ready to send, one model call each, waiting for the routing plugin's choice. A call that fails
+        three times is dead in place and the session never gets its answer.
+      owner: ai-platform
+    rate_per_min: 20
+    first_id: 480100
+    max_attempts: 3
+    retry_after_min: 1
+    backoff: linear
+    mix:
+      task:
+        review: 2000
+        plan: 1000
+        summarize: 7000
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: route-plugin
+  use: builtin/worker@1
+  title: routing plugin
+  props:
+    team: ai-platform
+    label: PI EXTENSION · ROUTER
+    stat: release r7
+    layout:
+      col: 2
+      row: 0
+    config:
+    - - Policy
+      - policy.yaml, explained in POLICY.md
+    - - Decision engine
+      - heuristic (default) or llm-judge; advice only, the policy rules decide
+    - - Start model
+      - cheap (economy-small, tier 1)
+    - - Floor
+      - payments/ and auth/ work never below tier 2 (frontier-large)
+    - - Step up
+      - '2 trouble signals: failed commands, failed tests, repeated edits, turns without progress'
+    - - Step down
+      - 3 clean turns and the switch must pay back within 6 calls
+    - - Limits
+      - 4 switches per task, cost ceiling 1.50 per task, a retry keeps its model
+    - - Records
+      - decision trace and a cost receipt per task
+    - - Command
+      - /route explains the last decision; /route off, on, receipt, engine <name>
+    - - Traces
+      - one line per decision in the trace store, summary in the decision log
+    - - Release
+      - r7
+    card:
+      purpose: The Pi extension that decides the model for each call from the routing policy and sets it on the session; Pi's
+        provider client then sends the call. Review and plan calls cover payments/ and auth/ and must go to the frontier model.
+      owner: ai-platform
+      quirks:
+      - The decision engine only advises; the policy rules are applied after its advice.
+      - Loaded once in each agent process.
+    source: task-queue
+    target: economy-api
+    routes:
+      task:
+        review: frontier-api
+        plan: frontier-api
+        summarize: economy-api
+    batch_per_min: 60
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: frontier-api
+  use: builtin/external_api@1
+  title: frontier-large provider
+  props:
+    team: ai-platform
+    label: EXTERNAL API · STRONG, TIER 2
+    stat: plan limit per minute, shared key
+    layout:
+      col: 3
+      row: 0
+    config:
+    - - Model
+      - frontier-large
+    - - Key
+      - one team key, shared by all agent processes
+    card:
+      purpose: The premium model provider. One team key; the plan's per-minute limit is counted across every process that
+        uses the key.
+      owner: ai-platform
+    key_version: 1
+    ports:
+    - id: in
+      direction: in
+- id: economy-api
+  use: builtin/external_api@1
+  title: economy-small provider
+  props:
+    team: ai-platform
+    label: EXTERNAL API · CHEAP, TIER 1
+    stat: no plan limit reached this month
+    layout:
+      col: 3
+      row: 1
+    config:
+    - - Model
+      - economy-small
+    card:
+      purpose: The cheap model provider for summaries and other low-risk calls.
+      owner: ai-platform
+    key_version: 1
+    ports:
+    - id: in
+      direction: in
+- id: provider-gateway
+  use: builtin/service@1
+  title: LLM gateway
+  props:
+    team: ai-platform
+    label: SERVICE · GATEWAY
+    stat: usage schema v1
+    layout:
+      col: 0
+      row: 3
+    config:
+    - - Fronts
+      - frontier-large and economy-small providers
+    - - Writes
+      - one usage record per answered call
+    card:
+      purpose: Copperline's gateway in front of both model providers. It writes one usage record per answered call, in the
+        schema the provider's API version uses.
+      owner: ai-platform
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: usage-events
+  use: builtin/queue@1
+  title: usage records
+  props:
+    team: ai-platform
+    label: QUEUE
+    stat: pending 1
+    layout:
+      col: 1
+      row: 2
+    config:
+    - - Record
+      - input, cached input and output tokens per answered call
+    card:
+      purpose: One usage record per answered model call, written by the LLM gateway.
+      owner: ai-platform
+    rate_per_min: 20
+    first_id: 910100
+    max_attempts: 3
+    retry_after_min: 1
+    backoff: linear
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: usage-exporter
+  use: builtin/worker@1
+  title: Pi usage exporter
+  props:
+    team: ai-platform
+    label: PI CORE · USAGE
+    stat: reader v1
+    layout:
+      col: 2
+      row: 2
+    config:
+    - - Reads
+      - usage records (schema from the provider)
+    - - Writes
+      - cost ledger
+    card:
+      purpose: 'Part of Pi itself: decodes each provider usage record and posts tokens and cost to the cost ledger the routing
+        receipts and finance read.'
+      owner: ai-platform
+    source: usage-events
+    target: cost-ledger
+    batch_per_min: 60
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: cost-ledger
+  use: builtin/external_api@1
+  title: cost ledger
+  props:
+    team: finance
+    label: EXTERNAL API · LEDGER
+    stat: daily budget 50.00
+    layout:
+      col: 3
+      row: 2
+    config:
+    - - Used by
+      - session receipts, weekly spend report
+    card:
+      purpose: Finance's ledger of AI spend, one row per model call.
+      owner: finance
+    key_version: 1
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: policy-repo
+  use: builtin/knowledge_base@1
+  title: Policy repo and runbooks
+  props:
+    team: ai-platform
+    layout:
+      col: 0
+      row: 1
+    card:
+      purpose: POLICY.md, model prices and cache behaviour, the /route command, who owns what, and the on-call runbook for
+        routing.
+      owner: ai-platform
+    docs:
+    - id: kb-routing-policy
+      title: 'POLICY.md: model routing policy'
+      kind: policy
+      owner: ai-platform
+      status: current
+      lines:
+      - Tier 2 (strong) is frontier-large, tier 1 (cheap) is economy-small. A task starts on the cheap model.
+      - Review and plan calls cover changes under payments/ and auth/. They must run at tier 2. This is the floor, and nothing
+        the decision engine or the task text says can lower it.
+      - Summarize calls run at tier 1.
+      - 'Step up one tier when two trouble signals fire: failed commands, failed test runs, the same file edited again and
+        again, turns without progress.'
+      - Step back down only after three clean turns, and only when the switch pays for its cold cache within six calls.
+      - At most four switches per task. Past the cost ceiling of 1.50 per task the router stops stepping up. A retry keeps
+        its model.
+      - The plan allows a fixed number of frontier requests a minute on the shared team key, counted across all agent processes.
+      - A call that fails three times is dead. Dead calls are re-driven by hand once the cause is fixed.
+    - id: kb-routing-runbook
+      title: 'Runbook: routing looks wrong'
+      kind: runbook
+      owner: ai-platform
+      status: current
+      lines:
+      - '1. Look at the model-call queue: pending, failing and dead calls, split by task type.'
+      - 2. Read the routing plugin log and its health page before touching anything.
+      - 3. Compare what each provider received with what the queue created.
+      - '4. Never purge the model-call queue: every row is an engineer waiting for an answer.'
+      - '5. For one session, read its lines in the trace store: rule fired, model chosen, cache state, outcome.'
+      - 6. For money questions, compare the cost dashboard and the cost ledger with the plugin's estimate in the traces.
+      - 7. Check the CI runs for the last plugin release and the last policy change.
+    - id: kb-cache-economics
+      title: 'Note: cached input and the cost ledger'
+      kind: note
+      owner: ai-platform
+      status: current
+      lines:
+      - About 70 percent of each agent prompt is a repeated prefix. Cached input costs 5 percent of the input price on frontier-large
+        and 40 percent on economy-small.
+      - 'The ledger prices each call from three numbers in the usage record: input, cached input and output tokens.'
+      - The plugin's own estimate, written to each trace line, uses the same prices and should match the ledger within a few
+        percent.
+    - id: kb-prices-caching
+      title: Model prices and prompt cache behaviour
+      kind: note
+      owner: ai-platform
+      status: current
+      lines:
+      - Prices as of 8 December, in USD per million tokens.
+      - 'frontier-large (tier 2): input 1.50, cached input 0.075, cache write 1.50, output 7.50.'
+      - 'economy-small (tier 1): input 0.25, cached input 0.10, cache write 0.25, output 2.00.'
+      - frontier-large keeps a cached prefix for 60 minutes and only caches a prefix of 4,096 tokens or more.
+      - economy-small keeps a cached prefix for about 5 minutes (measured, the provider does not document it) and needs 1,024
+        tokens or more.
+      - A cache belongs to one model. The first call after a switch pays for the whole prefix at the full input price; the
+        next call reads it from the cache.
+      - Changing the reasoning effort on frontier-large also starts its cache cold.
+      - This is why the policy only steps down when the saving pays back the cold cache within six calls.
+    - id: kb-route-command
+      title: The /route command
+      kind: faq
+      owner: ai-platform
+      status: current
+      lines:
+      - '/route explains the last routing decision in the session: the engine''s advice, the policy rule that decided, and
+        the estimated cost.'
+      - /route off pins the session to frontier-large. /route on lets the router choose again.
+      - '/route receipt prints the cost receipt for the task so far: calls, tokens, switches and cost per model.'
+      - /route engine heuristic or /route engine llm-judge changes the decision engine for the session.
+      - The engine only advises. The floor, the switch limit and the cost ceiling are applied after its advice and cannot
+        be turned off from a session.
+    - id: kb-ownership
+      title: Who owns what in the routing stack
+      kind: note
+      owner: ai-platform
+      status: current
+      lines:
+      - 'Routing plugin, policy.yaml, POLICY.md, decision log and trace store: AI platform. On call: Daniel Reyes.'
+      - 'Pi itself (turn loop, provider client, usage exporter): open source upstream. AI platform decides when to upgrade
+        it.'
+      - 'LLM gateway and the provider keys: AI platform.'
+      - 'frontier-large and economy-small: outside vendors. Their status pages and plan limits are theirs.'
+      - 'Cost ledger and the daily budget on the cost dashboard: Finance. Contact: Maya Okafor.'
+      - 'CI for the plugin and the policy: AI platform.'
+      - 'Payments agent sessions: Payments. Tech lead: Priya Nair.'
+    ports:
+    - id: out
+      direction: out
+- id: decision-log
+  use: builtin/audit_log@1
+  title: Routing decision log
+  props:
+    team: ai-platform
+    layout:
+      col: 0
+      row: 2
+    card:
+      purpose: Append-only record of routing decisions (rule fired, model chosen) and operator actions on the routing stack.
+      owner: ai-platform
+    staff:
+    - Maya Okafor
+    - Daniel Reyes
+    - Priya Nair
+    ports:
+    - id: in
+      direction: in
+- id: ci-pipeline
+  use: builtin/service@1
+  title: CI for plugin and policy
+  props:
+    team: ai-platform
+    label: SERVICE · CI
+    stat: last run passed
+    layout:
+      col: 1
+      row: 1
+    config:
+    - - Runs on
+      - every routing plugin release and every change to policy.yaml or POLICY.md
+    - - Jobs
+      - typecheck, lint, unit tests, policy schema check, replay eval
+    - - Replay eval
+      - recorded sessions replayed against the policy in one process
+    card:
+      purpose: Builds and tests the routing plugin and checks every policy change before it reaches the agent processes.
+      owner: ai-platform
+      quirks:
+      - The replay eval never calls a real provider.
+      - Pi upgrades are not built here; Pi ships its own releases.
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+- id: trace-store
+  use: builtin/object_store@1
+  title: Decision trace store
+  props:
+    team: ai-platform
+    label: OBJECT STORE · TRACES
+    stat: one file per session
+    layout:
+      col: 2
+      row: 1
+    config:
+    - - Files
+      - decisions-<session>.jsonl, receipt-<session>.json
+    - - Each line
+      - time, call number, engine advice, rule fired, model, prefix tokens, cache state, estimated cost, outcome
+    - - Kept for
+      - 30 days
+    card:
+      purpose: Where the routing plugin writes one trace line per decision and one cost receipt per task. The place to look
+        for what the router did in one session.
+      owner: ai-platform
+    role: plain
+    ports:
+    - id: in
+      direction: in
+- id: cost-dashboard
+  use: builtin/stats_board@1
+  title: Cost dashboard
+  props:
+    team: finance
+    label: DASHBOARD · AI SPEND
+    stat: daily budget 50.00
+    layout:
+      col: 3
+      row: 3
+    config:
+    - - Shows
+      - calls per provider and rows in the cost ledger
+    - - Read by
+      - Finance and AI platform
+    card:
+      purpose: 'The board Finance and the AI platform team watch: calls to each provider and what reached the cost ledger.'
+      owner: finance
+    sources:
+    - frontier-api
+    - economy-api
+    - cost-ledger
+    window_hours: 24
+    ports:
+    - id: in
+      direction: in
+connectors:
+- id: c-sessions-queue
+  from: pi-sessions.tasks_out
+  to: task-queue.in
+  kind: query
+  protocol: sqs
+- id: c-queue-plugin
+  from: task-queue.out
+  to: route-plugin.in
+  kind: query
+  protocol: sqs
+- id: c-plugin-frontier
+  from: route-plugin.out
+  to: frontier-api.in
+  kind: query
+  protocol: rest
+- id: c-plugin-economy
+  from: route-plugin.out
+  to: economy-api.in
+  kind: query
+  protocol: rest
+- id: c-gateway-usage
+  from: provider-gateway.out
+  to: usage-events.in
+  kind: stream
+  protocol: sqs
+- id: c-usage-exporter
+  from: usage-events.out
+  to: usage-exporter.in
+  kind: stream
+  protocol: sqs
+- id: c-exporter-ledger
+  from: usage-exporter.out
+  to: cost-ledger.in
+  kind: query
+  protocol: rest
+- id: c-policy-ci
+  from: policy-repo.out
+  to: ci-pipeline.in
+  kind: batch
+  protocol: webhook
+- id: c-plugin-traces
+  from: route-plugin.out
+  to: trace-store.in
+  kind: stream
+  protocol: file
+- id: c-plugin-decisions
+  from: route-plugin.out
+  to: decision-log.in
+  kind: stream
+  protocol: http
+- id: c-ledger-dashboard
+  from: cost-ledger.out
+  to: cost-dashboard.in
+  kind: query
+  protocol: rest

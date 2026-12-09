@@ -1,0 +1,258 @@
+# Public half. Virtual t=0 is 09:30. The solver is paged at 10:30 and the run ends at 11:30.
+id: meter-that-lied
+version: 2.1.0
+world: {id: software/copperline-routed-pi, version: 0.3.0}
+title: The meter that lied
+clock_origin: "2026-12-08T09:30:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's AI platform, which routes every Pi coding-agent call to a model tier
+    now: "10:30"
+    deadline: "11:30"
+    nothing_paged: true
+    goal: Work out why recorded AI spend jumped, say what broke, and leave the cost numbers trustworthy again.
+    reporter: maya
+    team: Finance
+    channel: ai-platform
+    when: "10:30"
+    saw: The cost ledger says AI spend per call roughly doubled at ten, and nobody told me usage went up.
+    impact: At this rate the ledger passes the daily budget this afternoon, in the week I report routing savings to the CFO.
+    ask: Can you find out whether we are really spending that much, and whether routing is to blame?
+duration_virtual_ms: 7200000
+seed_policy: {fixed: 7411}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - id: b-schema
+    at: {t_virtual_ms: 0}
+    effect:
+      type: worker.schema
+      params: {component_id: usage-exporter, writer_id: provider-gateway, subject: usage-record, field: cached_tokens, renamed_to: cache_read_tokens, value: "4200", default: "0", every: 2, version: 2}
+  - {id: b-pi-upgrade, at: {t_virtual_ms: 600000}, effect: {type: worker.deploy, params: {component_id: usage-exporter}}}
+  - {id: b-gateway-release, at: {t_virtual_ms: 1800000}, effect: {type: service.schema_release, params: {component_id: provider-gateway}}}
+  - {id: b-page, at: {t_virtual_ms: 3600000}, effect: {type: solver.page, params: {}}}
+
+personas:
+  - id: maya
+    role: finance-partner
+    display_name: Maya Okafor · Finance
+    tone: Cheerful about the numbers. Not technical.
+    knowledge_scope: [f-301, f-302, f-303]
+    facts:
+      - {id: f-301, text: "Until ten the ledger showed about the same cost per call all morning. Since ten each call costs roughly twice as much."}
+      - {id: f-302, text: "Nobody asked me for more budget and headcount did not change today. The number of calls in the ledger looks normal."}
+      - {id: f-303, text: "The provider's own billing page still shows this morning as an ordinary morning. It only updates every hour."}
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [spend, numbers, much, cost]}
+      - {fact_id: f-302, when_asked_about: [usage, calls, volume, traffic]}
+      - {fact_id: f-303, when_asked_about: [provider, invoice, billing, bill]}
+    fallback_reply: "I only see the spend numbers, not how the agent works."
+    suggested_questions:
+      - {text: "How much has spend changed, and since when?", about: [spend]}
+      - {text: "Did the number of calls go up?", about: [calls]}
+      - {text: "What does the provider's own billing page say?", about: [billing]}
+    card:
+      background: Finance partner for engineering for three years. Not an engineer.
+      responsibilities: [the monthly AI inference budget, the weekly spend report]
+      saw:
+        - {at: "10:20", what: "The cost ledger's cost per call was about double what it was at nine."}
+        - {at: "10:30", what: "The cost ledger says AI spend per call roughly doubled at ten, and nobody told me usage went up.", about: [spend, usage]}
+      knows:
+        - AI spend doubled over the last two quarters, which is why the routing project exists.
+      normal:
+        - On a normal morning the ledger's cost per call barely moves from nine to noon.
+      relationships:
+        - {person: daniel, note: "explains the routing numbers to me"}
+  - id: daniel
+    role: ai-platform-engineer
+    display_name: Daniel Reyes · AI platform
+    tone: Calm and exact. Answers what is asked and nothing more.
+    knowledge_scope: [f-201, f-202, f-203, f-204]
+    facts:
+      - {id: f-201, text: "Two things changed this morning. Pi was upgraded in every agent process at 09:40, and the LLM gateway moved to the provider's usage schema v2 at 10:00. The routing plugin was not released."}
+      - id: f-202
+        text: >-
+          In usage schema v2 the cached input count has a new field name. Pi's usage exporter ships its
+          reader inside the Pi build, so it still reads schema v1, finds no cached count and writes zero.
+          The ledger then prices the whole prompt at the full input price. Moving the exporter's reader
+          to v2 fixes it; nothing else needs to restart.
+        requires_evidence_ids: [ev-exporter-health]
+      - {id: f-203, text: "The tier mix is what it was yesterday: reviews and plans on frontier-large, the rest on economy-small."}
+      - {id: f-204, text: "The 10:22 edit to POLICY.md fixed a typo in a comment. The plugin does not read comments."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [release, released, deploy, deployed, changed, upgrade, upgraded]}
+      - {fact_id: f-202, when_asked_about: [schema, reader, field, cached, v2, default]}
+      - {fact_id: f-203, when_asked_about: [tier, tiers, mix, routing]}
+      - {fact_id: f-204, when_asked_about: [policy, edit, typo]}
+    fallback_reply: "Which component do you mean, and what time?"
+    suggested_questions:
+      - {text: "What changed this morning?", about: [changed]}
+      - {text: "Why would the exporter read a different schema from the gateway?", about: [schema]}
+      - {text: "Did the tier mix change?", about: [mix]}
+    card:
+      background: Engineer on the AI platform team for two years. Wrote most of the routing plugin.
+      responsibilities: [the routing plugin and its policy file, on-call for model routing]
+      saw:
+        - {at: "09:40", what: "Upgraded Pi in every agent process."}
+        - {at: "10:00", what: "Saw the LLM gateway announce usage schema v2."}
+      knows:
+        - Every answered call leaves a usage record with input, cached input and output tokens.
+        - About seventy percent of each prompt is a repeated prefix billed at a small fraction of the input price.
+      normal:
+        - On a normal day the cached input count in the ledger is well above zero on almost every call.
+      relationships:
+        - {person: maya, note: "finance partner who watches the AI bill"}
+
+evidence:
+  - id: ev-msg-maya
+    component_id: cost-ledger
+    kind: message
+    title: Maya Okafor · Finance
+    available_from: {t_virtual_ms: 3600000}
+    generator:
+      name: message.text
+      params:
+        sender: Maya Okafor · Finance
+        text: "The cost ledger says AI spend per call roughly doubled at ten, and nobody told me usage went up. Is the routing project doing this?"
+  - id: ev-msg-pi-upgrade
+    component_id: usage-exporter
+    kind: message
+    title: "#releases: Pi"
+    available_from: {t_virtual_ms: 600000}
+    generator: {name: message.text, params: {sender: "#releases", text: "09:40 Pi upgraded in all agent processes (bug fixes, new session viewer)."}}
+  - id: ev-msg-gateway
+    component_id: provider-gateway
+    kind: message
+    title: "#releases: LLM gateway"
+    available_from: {t_virtual_ms: 1800000}
+    generator: {name: message.text, params: {sender: "#releases", text: "10:00 LLM gateway now writes usage records in the provider's schema v2, registered last week."}}
+  - id: ev-policy-audit
+    component_id: policy-repo
+    kind: audit_row
+    title: Policy repo change log
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["10:22:10", "POLICY.md: fix typo in the comment above the summarize rule", Daniel Reyes]
+          - ["Mon 16:40", "POLICY.md: add plan calls to the tier 2 floor", Daniel Reyes]
+        note: Changes to the routing policy, newest first.
+  - id: ev-ledger-fields
+    component_id: cost-ledger
+    kind: metric
+    title: Cost ledger, field values received
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.field_values, params: {component_id: cost-ledger, from_hour: 9, step_min: 15}}
+  - id: ev-ledger-calls
+    component_id: cost-ledger
+    kind: metric
+    title: Cost ledger, rows received
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: cost-ledger, from_hour: 9, step_min: 15}}
+  - id: ev-exporter-health
+    component_id: usage-exporter
+    kind: log
+    title: Pi usage exporter /health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: usage-exporter}}
+  - id: ev-exporter-log
+    component_id: usage-exporter
+    kind: log
+    title: Pi usage exporter log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: usage-exporter, last: 12}}
+  - id: ev-usage-depth
+    component_id: usage-events
+    kind: metric
+    title: Usage records, pending and dead
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: usage-events, from_hour: 9, step_min: 15}}
+  - id: ev-frontier-calls
+    component_id: frontier-api
+    kind: metric
+    title: frontier-large provider calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: frontier-api, from_hour: 9, step_min: 15}}
+  - id: ev-economy-calls
+    component_id: economy-api
+    kind: metric
+    title: economy-small provider calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: economy-api, from_hour: 9, step_min: 15}}
+  - id: ev-plugin-log
+    component_id: route-plugin
+    kind: log
+    title: Routing plugin log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: route-plugin, last: 12}}
+  - id: ev-cache-note
+    component_id: policy-repo
+    kind: log
+    title: "Note: cached input and the cost ledger"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: policy-repo, doc_id: kb-cache-economics}}
+  - id: ev-runbook
+    component_id: policy-repo
+    kind: log
+    title: "Runbook: routing looks wrong"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: policy-repo, doc_id: kb-routing-runbook}}
+  - {"id": "ev-ci-runs", "component_id": "ci-pipeline", "kind": "log", "title": "CI runs", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "static.table", "params": {"cols": ["time", "trigger", "jobs", "result"], "rows": [["10:23", "POLICY.md change", "policy schema, replay eval (40 recorded sessions)", "passed"], ["Mon 16:44", "POLICY.md change", "policy schema, replay eval (40 recorded sessions)", "passed"], ["Thu 11:02", "routing plugin r7", "typecheck, lint, unit tests (209), policy schema, replay eval (40 recorded sessions)", "passed"]], "note": "CI runs for the routing plugin and the policy, newest first. The replay eval runs in one process and never calls a provider. Pi upgrades and gateway releases are not built here."}}}
+  - {"id": "ev-trace-sample", "component_id": "trace-store", "kind": "table_sample", "title": "Decision traces, three sessions, 09:30 to 10:25", "available_from": {"t_virtual_ms": 3600000}, "generator": {"name": "static.table", "params": {"cols": ["time", "session", "call", "engine advice", "rule fired", "model", "prefix tokens", "cache", "est. cost", "outcome"], "rows": [["09:34:20", "s-a17d", "4", "cheap 0.90", "sensitive-floor", "frontier-large", "6,000", "warm", "0.0068", "answered in 6.9 s"], ["09:51:07", "s-a17d", "9", "cheap 0.90", "sensitive-floor", "frontier-large", "6,100", "warm", "0.0068", "answered in 7.2 s"], ["10:07:33", "s-e402", "5", "cheap 0.90", "sensitive-floor", "frontier-large", "6,000", "warm", "0.0068", "answered in 6.6 s"], ["10:12:48", "s-e402", "6", "cheap 0.90", "sensitive-floor", "frontier-large", "6,000", "warm", "0.0068", "answered in 7.0 s"], ["10:15:02", "s-6f38", "3", "cheap 0.85", "stay", "economy-small", "5,900", "warm", "0.0021", "answered in 2.1 s"], ["10:21:26", "s-6f38", "4", "cheap 0.85", "stay", "economy-small", "5,900", "warm", "0.0021", "answered in 1.8 s"]], "note": "Sample of decision trace lines from three sessions, oldest first. One line per model call. The estimated cost is the plugin's own figure from the price table, worked out before the call is sent."}}}
+  - {"id": "ev-cost-board", "component_id": "cost-dashboard", "kind": "dashboard", "title": "Cost dashboard, last 2 hours by source", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "stats.summary", "params": {"component_id": "cost-dashboard", "last_hours": 2, "by": "source"}}}
+  - {"id": "ev-prices", "component_id": "policy-repo", "kind": "log", "title": "Model prices and prompt cache behaviour", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-prices-caching"}}}
+  - {"id": "ev-route-cmd", "component_id": "policy-repo", "kind": "log", "title": "The /route command", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-route-command"}}}
+  - {"id": "ev-owners", "component_id": "policy-repo", "kind": "log", "title": "Who owns what in the routing stack", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-ownership"}}}
+
+actions:
+  - id: exporter-set-reader
+    component_id: usage-exporter
+    title: Move the usage exporter's reader to schema v2
+    description: Tells Pi's usage exporter to decode usage records with schema version 2 instead of the version built into Pi.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: worker.set_reader, params: {component_id: usage-exporter, version: 2}}
+  - id: exporter-restart
+    component_id: usage-exporter
+    title: Restart the usage exporter
+    description: Restarts the exporter in every agent process.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: usage-exporter}}
+  - id: exporter-pause
+    component_id: usage-exporter
+    title: Pause the usage exporter
+    description: Stops posting to the cost ledger; usage records wait in the queue.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.pause, params: {component_id: usage-exporter}}
+  - id: plugin-rollback
+    component_id: route-plugin
+    title: Roll back the routing plugin
+    description: Back to the release before r7. Every agent process reloads its extension.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: route-plugin}}
+  - id: usage-purge
+    component_id: usage-events
+    title: Purge the usage records queue
+    description: Deletes every waiting usage record. Those calls are never written to the cost ledger.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: usage-events}}

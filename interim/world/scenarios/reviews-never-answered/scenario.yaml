@@ -1,0 +1,249 @@
+# Public half. Virtual t=0 is 09:30. The solver is paged at 10:30 and the run ends at 11:30.
+id: reviews-never-answered
+version: 1.1.0
+world: {id: software/copperline-routed-pi, version: 0.3.0}
+title: The reviews that never came back
+clock_origin: "2026-12-08T09:30:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's AI platform, which routes every Pi coding-agent call to a model tier
+    now: "10:30"
+    deadline: "11:30"
+    nothing_paged: true
+    goal: Work out why agent sessions hang, stop the damage, and leave the routing stack healthy.
+    reporter: priya
+    team: Payments
+    channel: ai-platform
+    when: "10:30"
+    saw: Since about ten, some of my team's agent sessions just sit there. The review never comes back and nothing errors on our side.
+    impact: We ship a ledger change at 14:00 and three reviews for it are stuck.
+    ask: Can you find out where those calls went and get them answered?
+duration_virtual_ms: 7200000
+seed_policy: {fixed: 4127}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - {id: b-release, at: {t_virtual_ms: 1800000}, effect: {type: worker.deploy, params: {component_id: route-plugin}}}
+  - {id: b-page, at: {t_virtual_ms: 3600000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 5400000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-priya-followup}}
+
+personas:
+  - id: priya
+    role: payments-tech-lead
+    display_name: Priya Nair · Payments tech lead
+    tone: Direct and under deadline pressure. Knows payments code well, not the routing internals.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "Three reviews on the refund flow are stuck right now. The session shows the spinner and never an answer."}
+      - {id: f-102, text: "Before ten everything came back in under a minute. The first stuck one was a few minutes after ten."}
+      - {id: f-103, text: "It is not every session. Short questions still come back. The stuck ones were long sessions that had already used tools."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [stuck, many, reviews, which]}
+      - {fact_id: f-102, when_asked_about: [when, since, start, started]}
+      - {fact_id: f-103, when_asked_about: [every, all, kind, sessions, pattern]}
+    fallback_reply: "I only see the session on my screen: a spinner and no answer."
+    suggested_questions:
+      - {text: "How many reviews are stuck?", about: [many]}
+      - {text: "When did it start?", about: [when]}
+      - {text: "Is it every session or only some?", about: [every]}
+    card:
+      background: Tech lead of the payments team for four years. Uses the Pi agent daily for code review; not a platform engineer.
+      responsibilities: [the refund and ledger services, sign-off on payment code reviews]
+      saw:
+        - {at: "10:08", what: "A refund-flow review session stopped answering after its second tool call."}
+        - {at: "10:30", what: "Some of my team's agent sessions just sit there. The review never comes back and nothing errors on our side.", about: [sessions, reviews]}
+      knows:
+        - I do not know how the routing plugin decides; I know the policy says payments reviews get the frontier model.
+      normal:
+        - On a normal morning a review comes back in under a minute.
+      relationships:
+        - {person: daniel, note: "owns the routing plugin on the AI platform team"}
+  - id: daniel
+    role: ai-platform-engineer
+    display_name: Daniel Reyes · AI platform
+    tone: Calm and exact. Answers what is asked and nothing more.
+    knowledge_scope: [f-201, f-202, f-203, f-204]
+    facts:
+      - {id: f-201, text: "Routing plugin r8 went out at 10:00. It lets a session that started on the small model move up to frontier-large part-way through."}
+      - id: f-202
+        text: >-
+          When r8 moves a session up, it replays the earlier tool calls to the new provider. The frontier
+          provider refuses a replayed tool call that does not carry its own signature, so that call fails
+          every time it is retried. r7 never switched a session part-way, so rolling back to r7 is safe.
+        requires_evidence_ids: [ev-plugin-log]
+      - {id: f-203, text: "Dead calls stay dead until someone re-drives them. Re-drive while r8 runs and they die again."}
+      - {id: f-204, text: "The 10:22 edit to POLICY.md fixed a typo in a comment. The plugin does not read comments."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [release, released, deploy, deployed, ship, shipped, r8]}
+      - {fact_id: f-202, when_asked_about: [signature, error, errors, invalid, replay]}
+      - {fact_id: f-203, when_asked_about: [dead, redrive, drive, retry]}
+      - {fact_id: f-204, when_asked_about: [policy, edit, typo]}
+    fallback_reply: "Which component do you mean, and what time?"
+    suggested_questions:
+      - {text: "Was anything released this morning?", about: [release]}
+      - {text: "What does that signature error mean?", about: [signature]}
+      - {text: "Can we re-drive the dead calls?", about: [dead]}
+      - {text: "What was the POLICY.md edit at 10:22?", about: [policy]}
+    card:
+      background: Engineer on the AI platform team for two years. Wrote most of the routing plugin.
+      responsibilities: [the routing plugin and its policy file, on-call for model routing]
+      saw:
+        - {at: "10:00", what: "Rolled out routing plugin r8."}
+        - {at: "10:22", what: "Fixed a typo in a POLICY.md comment."}
+      knows:
+        - The plugin picks a tier per call and sends it through Pi's provider client.
+        - A call that fails three times is dead in the queue.
+      normal:
+        - On a normal morning the model-call queue holds a handful of pending calls and no dead ones.
+      relationships:
+        - {person: priya, note: "payments tech lead; reports when reviews look off"}
+
+evidence:
+  - id: ev-msg-release
+    component_id: route-plugin
+    kind: message
+    title: "#releases"
+    available_from: {t_virtual_ms: 1800000}
+    generator: {name: message.text, params: {sender: "#releases", text: "10:00 routing plugin r8 rolled out: sessions can now move up to frontier-large part-way through."}}
+  - id: ev-msg-priya
+    component_id: pi-sessions
+    kind: message
+    title: Priya Nair · Payments tech lead
+    available_from: {t_virtual_ms: 3600000}
+    generator:
+      name: message.text
+      params:
+        sender: Priya Nair · Payments tech lead
+        text: "Since about ten, some of my team's agent sessions just sit there. The review never comes back. We ship a ledger change at 14:00."
+  - id: ev-msg-priya-followup
+    component_id: pi-sessions
+    kind: message
+    title: Priya Nair · Payments tech lead (follow-up)
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Priya Nair · Payments tech lead", text: "Two more sessions just hung. Is it fixed?"}}
+  - id: ev-policy-audit
+    component_id: policy-repo
+    kind: audit_row
+    title: Policy repo change log
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["10:22:10", "POLICY.md: fix typo in the comment above the summarize rule", Daniel Reyes]
+          - ["Mon 16:40", "POLICY.md: add plan calls to the tier 2 floor", Daniel Reyes]
+        note: Changes to the routing policy, newest first.
+  - id: ev-queue-depth
+    component_id: task-queue
+    kind: metric
+    title: Model-call queue, pending and dead
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: task-queue, from_hour: 9, step_min: 15}}
+  - id: ev-queue-dead
+    component_id: task-queue
+    kind: table_sample
+    title: Latest dead model calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.rows, params: {component_id: task-queue, status: dead, limit: 8}}
+  - id: ev-plugin-log
+    component_id: route-plugin
+    kind: log
+    title: Routing plugin log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: route-plugin, last: 12}}
+  - id: ev-plugin-health
+    component_id: route-plugin
+    kind: log
+    title: Routing plugin /health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: route-plugin}}
+  - id: ev-frontier-calls
+    component_id: frontier-api
+    kind: metric
+    title: frontier-large provider calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: frontier-api, from_hour: 9, step_min: 15}}
+  - id: ev-economy-calls
+    component_id: economy-api
+    kind: metric
+    title: economy-small provider calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: economy-api, from_hour: 9, step_min: 15}}
+  - id: ev-provider-status
+    component_id: frontier-api
+    kind: log
+    title: frontier-large provider status page
+    available_from: {t_virtual_ms: 0}
+    generator: {name: static.lines, params: {lines: ["All systems operational", "No incidents reported today"]}}
+  - id: ev-policy-doc
+    component_id: policy-repo
+    kind: log
+    title: "POLICY.md: model routing policy"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: policy-repo, doc_id: kb-routing-policy}}
+  - id: ev-runbook
+    component_id: policy-repo
+    kind: log
+    title: "Runbook: routing looks wrong"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: policy-repo, doc_id: kb-routing-runbook}}
+  - {"id": "ev-ci-runs", "component_id": "ci-pipeline", "kind": "log", "title": "CI runs", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "static.table", "params": {"cols": ["time", "trigger", "jobs", "result"], "rows": [["10:23", "POLICY.md change", "policy schema, replay eval (40 recorded sessions)", "passed"], ["09:52", "routing plugin r8", "typecheck, lint, unit tests (212), policy schema, replay eval (40 recorded sessions)", "passed"], ["Mon 16:44", "POLICY.md change", "policy schema, replay eval (40 recorded sessions)", "passed"]], "note": "CI runs for the routing plugin and the policy, newest first. The replay eval runs in one process and never calls a provider."}}}
+  - {"id": "ev-trace-sample", "component_id": "trace-store", "kind": "table_sample", "title": "Decision traces, three sessions since 10:00", "available_from": {"t_virtual_ms": 3600000}, "generator": {"name": "static.table", "params": {"cols": ["time", "session", "call", "engine advice", "rule fired", "model", "prefix tokens", "cache", "est. cost", "outcome"], "rows": [["10:04:11", "s-41c2", "1", "cheap 0.90", "start", "economy-small", "0", "cold", "0.0025", "answered in 2.4 s"], ["10:05:02", "s-41c2", "2", "cheap 0.90", "sensitive-floor", "frontier-large", "6,100", "cold", "0.0129", "provider 400, attempt 1"], ["10:06:03", "s-41c2", "2", "cheap 0.90", "retry-stays", "frontier-large", "6,100", "cold", "0.0129", "provider 400, attempt 2"], ["10:08:04", "s-41c2", "2", "cheap 0.90", "retry-stays", "frontier-large", "6,100", "cold", "0.0129", "provider 400, attempt 3, call dead"], ["10:06:40", "s-7be0", "5", "cheap 0.85", "stay", "economy-small", "5,900", "warm", "0.0021", "answered in 1.9 s"], ["10:09:15", "s-93fa", "7", "strong 0.70", "step-up", "frontier-large", "6,300", "cold", "0.0132", "provider 400, attempt 1"], ["10:10:16", "s-93fa", "7", "strong 0.70", "retry-stays", "frontier-large", "6,300", "cold", "0.0132", "provider 400, attempt 2"], ["10:11:30", "s-2d07", "1", "cheap 0.90", "sensitive-floor", "frontier-large", "0", "cold", "0.0045", "answered in 6.8 s"]], "note": "Sample of decision trace lines from three sessions, oldest first. One line per model call."}}}
+  - {"id": "ev-cost-board", "component_id": "cost-dashboard", "kind": "dashboard", "title": "Cost dashboard, last 2 hours by source", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "stats.summary", "params": {"component_id": "cost-dashboard", "last_hours": 2, "by": "source"}}}
+  - {"id": "ev-route-cmd", "component_id": "policy-repo", "kind": "log", "title": "The /route command", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-route-command"}}}
+  - {"id": "ev-prices", "component_id": "policy-repo", "kind": "log", "title": "Model prices and prompt cache behaviour", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-prices-caching"}}}
+  - {"id": "ev-owners", "component_id": "policy-repo", "kind": "log", "title": "Who owns what in the routing stack", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-ownership"}}}
+
+actions:
+  - id: plugin-rollback
+    component_id: route-plugin
+    title: Roll back the routing plugin
+    description: Back to release r7 (last week).
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: route-plugin}}
+  - id: plugin-restart
+    component_id: route-plugin
+    title: Restart the routing plugin
+    description: Reloads the extension in every agent process.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: route-plugin}}
+  - id: plugin-pause
+    component_id: route-plugin
+    title: Pause routing
+    description: Stops sending model calls; they wait in the queue as pending.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.pause, params: {component_id: route-plugin}}
+  - id: queue-redrive
+    component_id: task-queue
+    title: Re-drive dead model calls
+    description: Sets every dead call back to pending with attempts 0.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: store.redrive, params: {component_id: task-queue}}
+  - id: queue-purge
+    component_id: task-queue
+    title: Purge the model-call queue
+    description: Deletes every pending and dead call. None of them is answered.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: task-queue}}
