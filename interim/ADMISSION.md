@@ -1,9 +1,37 @@
 # Admission
 
-World: `software/copperline-routed-pi` version 0.3.0
-(`sha256:bbc8b65f61c8b489ed920fcf1c811f71f1ecc3fd9a745987840cf0fe7fd51fe8`), saved as a draft on Sim Hours.
+World: `software/copperline-routed-pi` version 0.4.0
+(`sha256:ab96677e44e1129fded8679c12f64e3fb68cc0fb68eb73bc5700a36e6e31c8b8`), saved as a draft on Sim Hours.
 
-## Status on 9 December 2026
+## Status on 9 December 2026, second attempt (world 0.4.0)
+
+| Scenario | Version | Hash (as saved) | Engine check before saving | Admission on the Project card |
+|---|---|---|---|---|
+| `reviews-never-answered` | 1.2.0 | `sha256:aaac28ba7aaee956b1357401674c5fd6b2701171411757d489964b11acfd9b82` | 6 of 6 checks passed | **Admitted** |
+| `strong-model-slow-down` | 2.2.0 | `sha256:058bdb9755106f011206375fa46334a5ce39b50765e0293f3258c97fb2ba2a45` | 6 of 6 checks passed | **Admitted** |
+| `meter-that-lied` | 2.2.0 | `sha256:c5fee5bdcfbb7599fd318e79cf88d3be09f946723de0f7816a65fd3ecba29e37` | saved before its check left the queue; passed Admission on the Project card | **Admitted** |
+
+The first attempt (world 0.3.0, table below) was submitted on 9 December and graded 52 of 100 by the
+platform's AI grader. Its feedback: realism was plausible but not supported by cited current
+practice, with provider and platform names specific to the scenario; the sealed trails were solvable
+but close to linear. The second attempt answers that:
+
+- The providers carry their real names from `policy.yaml` (Gemini API, OpenRouter), and a new
+  policy-repo doc, "Vendor behaviour the router depends on", states each mechanism's real basis with
+  its reference (Gemini thought signatures, Gemini rate limits per project, cached-token field
+  names per vendor, my own probe results).
+- The policy now says a 429 counts as a failed try like any other error.
+- Each sealed half has a third milestone that rules out the obvious wrong reading. Rubric weights
+  are now 3 milestones x 10 + root cause 50 + fix 20.
+
+Engine check for these versions (`scenario_check`, engine 0.41.0, grader 2.1.0, units-only form of
+world 0.4.0): oracle 5 of 5 at tier high with composite 100; 3 of 3 baselines score 0; no sealed
+string in the texts scanned (356 for `reviews-never-answered`, 368 for `strong-model-slow-down`).
+Report hashes `sha256:b3d8e940…85b9cc` and `sha256:9503c91a…100300`.
+
+## Status on 9 December 2026, first attempt (world 0.3.0, superseded)
+
+World 0.3.0: `sha256:bbc8b65f61c8b489ed920fcf1c811f71f1ecc3fd9a745987840cf0fe7fd51fe8`.
 
 | Scenario | Version | Hash (as saved) | Engine check before saving | Admission on the Project card |
 |---|---|---|---|---|
@@ -99,3 +127,6 @@ the cohort channel and acknowledged by staff), not a property of these scenarios
 - `reviews-never-answered` 1.1.0, `meter-that-lied` 2.1.0, `strong-model-slow-down` 2.1.0: re-pinned
   to world 0.3.0 with the added evidence. Saving was slow on 9 December: the platform timed out for
   about an hour and the first save calls never returned.
+- World 0.4.0 and `reviews-never-answered` 1.2.0, `strong-model-slow-down` 2.2.0, `meter-that-lied`
+  2.2.0 (9 December, after the first grade): real provider names, a vendor-behaviour reference doc,
+  a third milestone in each sealed half.

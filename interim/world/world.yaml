@@ -1,10 +1,10 @@
-# Copperline routed Pi platform, world 0.3.0 (as saved on Sim Hours: software/copperline-routed-pi).
+# Copperline routed Pi platform, world 0.4.0 (as saved on Sim Hours: software/copperline-routed-pi).
 # A healthy company: no fault lives here. Task lane: Pi sessions -> Pi turn loop (model-call queue) ->
-# routing plugin -> frontier-large or economy-small provider. Usage lane: LLM gateway -> usage records ->
+# routing plugin -> Gemini API (strong) or OpenRouter (cheap). Usage lane: LLM gateway -> usage records ->
 # Pi usage exporter -> cost ledger -> cost dashboard. Around them: the policy repo (policy, prices and cache
-# behaviour, /route, owners, runbook), CI, the decision log and the decision trace store.
+# behaviour, vendor behaviour, /route, owners, runbook), CI, the decision log and the decision trace store.
 id: software/copperline-routed-pi
-version: 0.3.0
+version: 0.4.0
 domain: software
 title: Copperline routed Pi platform
 components:
@@ -70,9 +70,9 @@ components:
     - - Decision engine
       - heuristic (default) or llm-judge; advice only, the policy rules decide
     - - Start model
-      - cheap (economy-small, tier 1)
+      - cheap (nemotron-3-ultra, tier 1)
     - - Floor
-      - payments/ and auth/ work never below tier 2 (frontier-large)
+      - payments/ and auth/ work never below tier 2 (gemini-4-hydrogen)
     - - Step up
       - '2 trouble signals: failed commands, failed tests, repeated edits, turns without progress'
     - - Step down
@@ -109,7 +109,7 @@ components:
       direction: out
 - id: frontier-api
   use: builtin/external_api@1
-  title: frontier-large provider
+  title: Gemini API (strong model)
   props:
     team: ai-platform
     label: EXTERNAL API · STRONG, TIER 2
@@ -119,20 +119,26 @@ components:
       row: 0
     config:
     - - Model
-      - frontier-large
+      - gemini-4-hydrogen, through Google AI Studio
     - - Key
-      - one team key, shared by all agent processes
+      - one Google Cloud project; every agent process uses its key
+    - - Limits
+      - requests and tokens per minute, counted per project, not per key
     card:
-      purpose: The premium model provider. One team key; the plan's per-minute limit is counted across every process that
-        uses the key.
+      purpose: Google's Gemini API, the strong model. Google applies rate limits per project, not per API key, so all agent
+        processes share one per-minute budget and get 429 RESOURCE_EXHAUSTED past it.
       owner: ai-platform
+      quirks:
+      - A function call sent back to Gemini must carry the thought_signature Gemini issued with it, or the request is refused
+        with a 400.
+      - 'Caching is implicit: no write premium, and the prefix must be 4,096 tokens or more.'
     key_version: 1
     ports:
     - id: in
       direction: in
 - id: economy-api
   use: builtin/external_api@1
-  title: economy-small provider
+  title: OpenRouter (cheap model)
   props:
     team: ai-platform
     label: EXTERNAL API · CHEAP, TIER 1
@@ -142,10 +148,12 @@ components:
       row: 1
     config:
     - - Model
-      - economy-small
+      - nvidia/nemotron-3-ultra, through OpenRouter
     card:
-      purpose: The cheap model provider for summaries and other low-risk calls.
+      purpose: OpenRouter, serving the cheap model for summaries and other low-risk calls. OpenAI-style API.
       owner: ai-platform
+      quirks:
+      - Reports cached input as prompt_tokens_details.cached_tokens; its cache lifetime is not documented.
     key_version: 1
     ports:
     - id: in
@@ -162,13 +170,16 @@ components:
       row: 3
     config:
     - - Fronts
-      - frontier-large and economy-small providers
+      - the Gemini API and OpenRouter
     - - Writes
       - one usage record per answered call
     card:
-      purpose: Copperline's gateway in front of both model providers. It writes one usage record per answered call, in the
-        schema the provider's API version uses.
+      purpose: Copperline's gateway in front of both model providers. It turns each provider's usage block into one usage
+        record per answered call, in a registered schema.
       owner: ai-platform
+      quirks:
+      - 'Providers name the cached-input count differently: OpenAI style prompt_tokens_details.cached_tokens, Anthropic cache_read_input_tokens,
+        Gemini usageMetadata.cachedContentTokenCount.'
     ports:
     - id: in
       direction: in
@@ -268,7 +279,7 @@ components:
       owner: ai-platform
       status: current
       lines:
-      - Tier 2 (strong) is frontier-large, tier 1 (cheap) is economy-small. A task starts on the cheap model.
+      - Tier 2 (strong) is gemini-4-hydrogen, tier 1 (cheap) is nemotron-3-ultra. A task starts on the cheap model.
       - Review and plan calls cover changes under payments/ and auth/. They must run at tier 2. This is the floor, and nothing
         the decision engine or the task text says can lower it.
       - Summarize calls run at tier 1.
@@ -278,7 +289,8 @@ components:
       - At most four switches per task. Past the cost ceiling of 1.50 per task the router stops stepping up. A retry keeps
         its model.
       - The plan allows a fixed number of frontier requests a minute on the shared team key, counted across all agent processes.
-      - A call that fails three times is dead. Dead calls are re-driven by hand once the cause is fixed.
+      - 'A call that fails three times is dead, whatever the failure: a 400, a 429 or a timeout. Dead calls are re-driven
+        by hand once the cause is fixed.'
     - id: kb-routing-runbook
       title: 'Runbook: routing looks wrong'
       kind: runbook
@@ -298,8 +310,8 @@ components:
       owner: ai-platform
       status: current
       lines:
-      - About 70 percent of each agent prompt is a repeated prefix. Cached input costs 5 percent of the input price on frontier-large
-        and 40 percent on economy-small.
+      - About 70 percent of each agent prompt is a repeated prefix. Cached input costs 5 percent of the input price on gemini-4-hydrogen
+        and 40 percent on nemotron-3-ultra.
       - 'The ledger prices each call from three numbers in the usage record: input, cached input and output tokens.'
       - The plugin's own estimate, written to each trace line, uses the same prices and should match the ledger within a few
         percent.
@@ -310,14 +322,15 @@ components:
       status: current
       lines:
       - Prices as of 8 December, in USD per million tokens.
-      - 'frontier-large (tier 2): input 1.50, cached input 0.075, cache write 1.50, output 7.50.'
-      - 'economy-small (tier 1): input 0.25, cached input 0.10, cache write 0.25, output 2.00.'
-      - frontier-large keeps a cached prefix for 60 minutes and only caches a prefix of 4,096 tokens or more.
-      - economy-small keeps a cached prefix for about 5 minutes (measured, the provider does not document it) and needs 1,024
-        tokens or more.
+      - 'gemini-4-hydrogen (tier 2): input 1.50, cached input 0.075, cache write 1.50, output 7.50.'
+      - 'nemotron-3-ultra (tier 1): input 0.25, cached input 0.10, cache write 0.25, output 2.00.'
+      - gemini-4-hydrogen keeps a cached prefix for 60 minutes and only caches a prefix of 4,096 tokens or more.
+      - nemotron-3-ultra keeps a cached prefix for about 5 minutes (measured, the provider does not document it) and needs
+        1,024 tokens or more.
+      - Gemini caches implicitly with no write premium; Google's docs call the lifetime best effort, so we plan on 60 minutes.
       - A cache belongs to one model. The first call after a switch pays for the whole prefix at the full input price; the
         next call reads it from the cache.
-      - Changing the reasoning effort on frontier-large also starts its cache cold.
+      - Changing the reasoning effort on gemini-4-hydrogen also starts its cache cold.
       - This is why the policy only steps down when the saving pays back the cold cache within six calls.
     - id: kb-route-command
       title: The /route command
@@ -327,7 +340,7 @@ components:
       lines:
       - '/route explains the last routing decision in the session: the engine''s advice, the policy rule that decided, and
         the estimated cost.'
-      - /route off pins the session to frontier-large. /route on lets the router choose again.
+      - /route off pins the session to gemini-4-hydrogen. /route on lets the router choose again.
       - '/route receipt prints the cost receipt for the task so far: calls, tokens, switches and cost per model.'
       - /route engine heuristic or /route engine llm-judge changes the decision engine for the session.
       - The engine only advises. The floor, the switch limit and the cost ceiling are applied after its advice and cannot
@@ -342,10 +355,31 @@ components:
       - 'Pi itself (turn loop, provider client, usage exporter): open source upstream. AI platform decides when to upgrade
         it.'
       - 'LLM gateway and the provider keys: AI platform.'
-      - 'frontier-large and economy-small: outside vendors. Their status pages and plan limits are theirs.'
+      - 'gemini-4-hydrogen and nemotron-3-ultra: outside vendors. Their status pages and plan limits are theirs.'
       - 'Cost ledger and the daily budget on the cost dashboard: Finance. Contact: Maya Okafor.'
       - 'CI for the plugin and the policy: AI platform.'
       - 'Payments agent sessions: Payments. Tech lead: Priya Nair.'
+    - id: kb-vendor-notes
+      title: Vendor behaviour the router depends on
+      kind: note
+      owner: ai-platform
+      status: current
+      lines:
+      - 'Gemini thought signatures (ai.google.dev/gemini-api/docs/generate-content/thought-signatures): when Gemini asks for
+        a tool, the functionCall part carries a thought_signature. Send the history back without it and the request fails
+        with a 400. This cannot be switched off. A history that was produced by another model has no signatures.'
+      - 'Gemini rate limits (ai.google.dev/gemini-api/docs/rate-limits): requests per minute, tokens per minute and requests
+        per day, applied per project, not per API key. Past the limit the API answers 429 RESOURCE_EXHAUSTED. A second key
+        in the same project adds nothing.'
+      - 'OpenRouter limits (openrouter.ai/docs/api-reference/limits): limits belong to the account key, whatever number of
+        clients share it.'
+      - 'Usage fields: every vendor names the cached-input count differently. OpenAI style: prompt_tokens_details.cached_tokens.
+        Anthropic: cache_read_input_tokens. Gemini: usageMetadata.cachedContentTokenCount. A field that is missing is not
+        the same as zero.'
+      - 'Pi extension API: an extension changes the model with pi.setModel. Pi then sends the whole session history, tool
+        calls included, to the new provider.'
+      - 'Measured on 8 December from one agent process: a 429 with ''Quota exceeded ... limit: 5 per minute'' on a free-tier
+        Gemini key, and a 400 about a missing thought_signature on the first call after a switch into Gemini.'
     ports:
     - id: out
       direction: out

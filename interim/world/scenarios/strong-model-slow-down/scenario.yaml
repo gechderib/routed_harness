@@ -1,7 +1,7 @@
 # Public half. Virtual t=0 is 09:30. The solver is paged at 10:30 and the run ends at 11:30.
 id: strong-model-slow-down
-version: 2.1.0
-world: {id: software/copperline-routed-pi, version: 0.3.0}
+version: 2.2.0
+world: {id: software/copperline-routed-pi, version: 0.4.0}
 title: The strong model said slow down
 clock_origin: "2026-12-08T09:30:00Z"
 brief:
@@ -130,19 +130,19 @@ evidence:
   - id: ev-frontier-limits
     component_id: frontier-api
     kind: log
-    title: frontier-large provider, plan limits
+    title: Gemini API, plan limits
     available_from: {t_virtual_ms: 0}
     generator: {name: api.limits, params: {component_id: frontier-api}}
   - id: ev-frontier-calls
     component_id: frontier-api
     kind: metric
-    title: frontier-large provider calls
+    title: Gemini API calls
     available_from: {t_virtual_ms: 0}
     generator: {name: api.calls, params: {component_id: frontier-api, from_hour: 9, step_min: 5}}
   - id: ev-economy-calls
     component_id: economy-api
     kind: metric
-    title: economy-small provider calls
+    title: OpenRouter calls
     available_from: {t_virtual_ms: 0}
     generator: {name: api.calls, params: {component_id: economy-api, from_hour: 9, step_min: 15}}
   - id: ev-plugin-health
@@ -194,11 +194,12 @@ evidence:
     available_from: {t_virtual_ms: 0}
     generator: {name: kb.doc, params: {component_id: policy-repo, doc_id: kb-routing-runbook}}
   - {"id": "ev-ci-runs", "component_id": "ci-pipeline", "kind": "log", "title": "CI runs", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "static.table", "params": {"cols": ["time", "trigger", "jobs", "result"], "rows": [["09:43", "routing plugin r8", "typecheck, lint, unit tests (214), policy schema, replay eval (40 recorded sessions)", "passed"], ["Mon 16:44", "POLICY.md change", "policy schema, replay eval (40 recorded sessions)", "passed"]], "note": "CI runs for the routing plugin and the policy, newest first. The replay eval runs in one process and never calls a provider."}}}
-  - {"id": "ev-trace-sample", "component_id": "trace-store", "kind": "table_sample", "title": "Decision traces, three sessions since 10:05", "available_from": {"t_virtual_ms": 3600000}, "generator": {"name": "static.table", "params": {"cols": ["time", "session", "call", "engine advice", "rule fired", "model", "prefix tokens", "cache", "est. cost", "outcome"], "rows": [["10:06:12", "s-58a1", "3", "cheap 0.90", "sensitive-floor", "frontier-large", "6,200", "warm", "0.0068", "answered in 7.1 s"], ["10:09:40", "s-58a1", "4", "cheap 0.90", "sensitive-floor", "frontier-large", "6,400", "warm", "0.0069", "provider 429, attempt 1"], ["10:10:41", "s-58a1", "4", "cheap 0.90", "retry-stays", "frontier-large", "6,400", "warm", "0.0069", "provider 429, attempt 2"], ["10:12:42", "s-58a1", "4", "cheap 0.90", "retry-stays", "frontier-large", "6,400", "warm", "0.0069", "provider 429, attempt 3, call dead"], ["10:10:05", "s-c3e9", "2", "cheap 0.85", "stay", "economy-small", "5,800", "warm", "0.0021", "answered in 2.0 s"], ["10:11:18", "s-0b74", "6", "cheap 0.90", "sensitive-floor", "frontier-large", "6,000", "warm", "0.0068", "provider 429, attempt 1"], ["10:12:19", "s-0b74", "6", "cheap 0.90", "retry-stays", "frontier-large", "6,000", "warm", "0.0068", "answered in 6.5 s"]], "note": "Sample of decision trace lines from three sessions, oldest first. One line per model call."}}}
+  - {"id": "ev-trace-sample", "component_id": "trace-store", "kind": "table_sample", "title": "Decision traces, three sessions since 10:05", "available_from": {"t_virtual_ms": 3600000}, "generator": {"name": "static.table", "params": {"cols": ["time", "session", "call", "engine advice", "rule fired", "model", "prefix tokens", "cache", "est. cost", "outcome"], "rows": [["10:06:12", "s-58a1", "3", "cheap 0.90", "sensitive-floor", "gemini-4-hydrogen", "6,200", "warm", "0.0068", "answered in 7.1 s"], ["10:09:40", "s-58a1", "4", "cheap 0.90", "sensitive-floor", "gemini-4-hydrogen", "6,400", "warm", "0.0069", "provider 429, attempt 1"], ["10:10:41", "s-58a1", "4", "cheap 0.90", "retry-stays", "gemini-4-hydrogen", "6,400", "warm", "0.0069", "provider 429, attempt 2"], ["10:12:42", "s-58a1", "4", "cheap 0.90", "retry-stays", "gemini-4-hydrogen", "6,400", "warm", "0.0069", "provider 429, attempt 3, call dead"], ["10:10:05", "s-c3e9", "2", "cheap 0.85", "stay", "nemotron-3-ultra", "5,800", "warm", "0.0021", "answered in 2.0 s"], ["10:11:18", "s-0b74", "6", "cheap 0.90", "sensitive-floor", "gemini-4-hydrogen", "6,000", "warm", "0.0068", "provider 429, attempt 1"], ["10:12:19", "s-0b74", "6", "cheap 0.90", "retry-stays", "gemini-4-hydrogen", "6,000", "warm", "0.0068", "answered in 6.5 s"]], "note": "Sample of decision trace lines from three sessions, oldest first. One line per model call."}}}
   - {"id": "ev-cost-board", "component_id": "cost-dashboard", "kind": "dashboard", "title": "Cost dashboard, last 2 hours by source", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "stats.summary", "params": {"component_id": "cost-dashboard", "last_hours": 2, "by": "source"}}}
   - {"id": "ev-route-cmd", "component_id": "policy-repo", "kind": "log", "title": "The /route command", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-route-command"}}}
   - {"id": "ev-prices", "component_id": "policy-repo", "kind": "log", "title": "Model prices and prompt cache behaviour", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-prices-caching"}}}
   - {"id": "ev-owners", "component_id": "policy-repo", "kind": "log", "title": "Who owns what in the routing stack", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-ownership"}}}
+  - {"id": "ev-vendor-notes", "component_id": "policy-repo", "kind": "log", "title": "Vendor behaviour the router depends on", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-vendor-notes"}}}
 
 actions:
   - id: plugin-shared-limiter

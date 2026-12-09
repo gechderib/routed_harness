@@ -1,7 +1,7 @@
 # Public half. Virtual t=0 is 09:30. The solver is paged at 10:30 and the run ends at 11:30.
 id: reviews-never-answered
-version: 1.1.0
-world: {id: software/copperline-routed-pi, version: 0.3.0}
+version: 1.2.0
+world: {id: software/copperline-routed-pi, version: 0.4.0}
 title: The reviews that never came back
 clock_origin: "2026-12-08T09:30:00Z"
 brief:
@@ -70,7 +70,7 @@ personas:
     tone: Calm and exact. Answers what is asked and nothing more.
     knowledge_scope: [f-201, f-202, f-203, f-204]
     facts:
-      - {id: f-201, text: "Routing plugin r8 went out at 10:00. It lets a session that started on the small model move up to frontier-large part-way through."}
+      - {id: f-201, text: "Routing plugin r8 went out at 10:00. It lets a session that started on the small model move up to gemini-4-hydrogen part-way through."}
       - id: f-202
         text: >-
           When r8 moves a session up, it replays the earlier tool calls to the new provider. The frontier
@@ -110,7 +110,7 @@ evidence:
     kind: message
     title: "#releases"
     available_from: {t_virtual_ms: 1800000}
-    generator: {name: message.text, params: {sender: "#releases", text: "10:00 routing plugin r8 rolled out: sessions can now move up to frontier-large part-way through."}}
+    generator: {name: message.text, params: {sender: "#releases", text: "10:00 routing plugin r8 rolled out: sessions can now move up to gemini-4-hydrogen part-way through."}}
   - id: ev-msg-priya
     component_id: pi-sessions
     kind: message
@@ -167,19 +167,19 @@ evidence:
   - id: ev-frontier-calls
     component_id: frontier-api
     kind: metric
-    title: frontier-large provider calls
+    title: Gemini API calls
     available_from: {t_virtual_ms: 0}
     generator: {name: api.calls, params: {component_id: frontier-api, from_hour: 9, step_min: 15}}
   - id: ev-economy-calls
     component_id: economy-api
     kind: metric
-    title: economy-small provider calls
+    title: OpenRouter calls
     available_from: {t_virtual_ms: 0}
     generator: {name: api.calls, params: {component_id: economy-api, from_hour: 9, step_min: 15}}
   - id: ev-provider-status
     component_id: frontier-api
     kind: log
-    title: frontier-large provider status page
+    title: Gemini API status page
     available_from: {t_virtual_ms: 0}
     generator: {name: static.lines, params: {lines: ["All systems operational", "No incidents reported today"]}}
   - id: ev-policy-doc
@@ -195,11 +195,12 @@ evidence:
     available_from: {t_virtual_ms: 0}
     generator: {name: kb.doc, params: {component_id: policy-repo, doc_id: kb-routing-runbook}}
   - {"id": "ev-ci-runs", "component_id": "ci-pipeline", "kind": "log", "title": "CI runs", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "static.table", "params": {"cols": ["time", "trigger", "jobs", "result"], "rows": [["10:23", "POLICY.md change", "policy schema, replay eval (40 recorded sessions)", "passed"], ["09:52", "routing plugin r8", "typecheck, lint, unit tests (212), policy schema, replay eval (40 recorded sessions)", "passed"], ["Mon 16:44", "POLICY.md change", "policy schema, replay eval (40 recorded sessions)", "passed"]], "note": "CI runs for the routing plugin and the policy, newest first. The replay eval runs in one process and never calls a provider."}}}
-  - {"id": "ev-trace-sample", "component_id": "trace-store", "kind": "table_sample", "title": "Decision traces, three sessions since 10:00", "available_from": {"t_virtual_ms": 3600000}, "generator": {"name": "static.table", "params": {"cols": ["time", "session", "call", "engine advice", "rule fired", "model", "prefix tokens", "cache", "est. cost", "outcome"], "rows": [["10:04:11", "s-41c2", "1", "cheap 0.90", "start", "economy-small", "0", "cold", "0.0025", "answered in 2.4 s"], ["10:05:02", "s-41c2", "2", "cheap 0.90", "sensitive-floor", "frontier-large", "6,100", "cold", "0.0129", "provider 400, attempt 1"], ["10:06:03", "s-41c2", "2", "cheap 0.90", "retry-stays", "frontier-large", "6,100", "cold", "0.0129", "provider 400, attempt 2"], ["10:08:04", "s-41c2", "2", "cheap 0.90", "retry-stays", "frontier-large", "6,100", "cold", "0.0129", "provider 400, attempt 3, call dead"], ["10:06:40", "s-7be0", "5", "cheap 0.85", "stay", "economy-small", "5,900", "warm", "0.0021", "answered in 1.9 s"], ["10:09:15", "s-93fa", "7", "strong 0.70", "step-up", "frontier-large", "6,300", "cold", "0.0132", "provider 400, attempt 1"], ["10:10:16", "s-93fa", "7", "strong 0.70", "retry-stays", "frontier-large", "6,300", "cold", "0.0132", "provider 400, attempt 2"], ["10:11:30", "s-2d07", "1", "cheap 0.90", "sensitive-floor", "frontier-large", "0", "cold", "0.0045", "answered in 6.8 s"]], "note": "Sample of decision trace lines from three sessions, oldest first. One line per model call."}}}
+  - {"id": "ev-trace-sample", "component_id": "trace-store", "kind": "table_sample", "title": "Decision traces, three sessions since 10:00", "available_from": {"t_virtual_ms": 3600000}, "generator": {"name": "static.table", "params": {"cols": ["time", "session", "call", "engine advice", "rule fired", "model", "prefix tokens", "cache", "est. cost", "outcome"], "rows": [["10:04:11", "s-41c2", "1", "cheap 0.90", "start", "nemotron-3-ultra", "0", "cold", "0.0025", "answered in 2.4 s"], ["10:05:02", "s-41c2", "2", "cheap 0.90", "sensitive-floor", "gemini-4-hydrogen", "6,100", "cold", "0.0129", "provider 400, attempt 1"], ["10:06:03", "s-41c2", "2", "cheap 0.90", "retry-stays", "gemini-4-hydrogen", "6,100", "cold", "0.0129", "provider 400, attempt 2"], ["10:08:04", "s-41c2", "2", "cheap 0.90", "retry-stays", "gemini-4-hydrogen", "6,100", "cold", "0.0129", "provider 400, attempt 3, call dead"], ["10:06:40", "s-7be0", "5", "cheap 0.85", "stay", "nemotron-3-ultra", "5,900", "warm", "0.0021", "answered in 1.9 s"], ["10:09:15", "s-93fa", "7", "strong 0.70", "step-up", "gemini-4-hydrogen", "6,300", "cold", "0.0132", "provider 400, attempt 1"], ["10:10:16", "s-93fa", "7", "strong 0.70", "retry-stays", "gemini-4-hydrogen", "6,300", "cold", "0.0132", "provider 400, attempt 2"], ["10:11:30", "s-2d07", "1", "cheap 0.90", "sensitive-floor", "gemini-4-hydrogen", "0", "cold", "0.0045", "answered in 6.8 s"]], "note": "Sample of decision trace lines from three sessions, oldest first. One line per model call."}}}
   - {"id": "ev-cost-board", "component_id": "cost-dashboard", "kind": "dashboard", "title": "Cost dashboard, last 2 hours by source", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "stats.summary", "params": {"component_id": "cost-dashboard", "last_hours": 2, "by": "source"}}}
   - {"id": "ev-route-cmd", "component_id": "policy-repo", "kind": "log", "title": "The /route command", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-route-command"}}}
   - {"id": "ev-prices", "component_id": "policy-repo", "kind": "log", "title": "Model prices and prompt cache behaviour", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-prices-caching"}}}
   - {"id": "ev-owners", "component_id": "policy-repo", "kind": "log", "title": "Who owns what in the routing stack", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-ownership"}}}
+  - {"id": "ev-vendor-notes", "component_id": "policy-repo", "kind": "log", "title": "Vendor behaviour the router depends on", "available_from": {"t_virtual_ms": 0}, "generator": {"name": "kb.doc", "params": {"component_id": "policy-repo", "doc_id": "kb-vendor-notes"}}}
 
 actions:
   - id: plugin-rollback

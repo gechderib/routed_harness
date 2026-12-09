@@ -23,7 +23,7 @@ about real systems.
 | Pi agent sessions | Pi, the host the extension loads into |
 | Pi turn loop (model-call queue) | Pi's agent loop: one model call per turn |
 | Routing plugin | [src/index.ts](../src/index.ts), [src/router.ts](../src/router.ts), [src/policy/decide.ts](../src/policy/decide.ts), `policy.yaml` |
-| frontier-large / economy-small providers | `models.strong` (tier 2) and `models.cheap` (tier 1) in `policy.yaml` |
+| Gemini API / OpenRouter (called frontier-large / economy-small up to world 0.3.0) | `models.strong` (tier 2) and `models.cheap` (tier 1) in `policy.yaml` |
 | Policy repo: POLICY.md | `policy.yaml`: the `payments/` and `auth/` floor, step-up signals, step-down payback, switch limit, cost ceiling, `retry-stays` |
 | Routing decision log | `pi.appendEntry("routed-harness.decision", ...)` and [src/observe/trace.ts](../src/observe/trace.ts) |
 | Usage records, Pi usage exporter, cost ledger | The usage Pi reports on `message_end`, [src/cost/estimator.ts](../src/cost/estimator.ts), [src/observe/receipt.ts](../src/observe/receipt.ts) |
@@ -62,8 +62,8 @@ APIs), so the world is drawn in those. That costs some likeness:
   scenario are tables I wrote in the shape of my real CI scripts and trace lines; the simulation does
   not produce them. The cost dashboard is a live board over the two providers and the ledger, but it
   counts calls, not money. None of the three is listed as diagnostic evidence in a sealed half.
-- **Prices.** The prices and cache figures in the world's docs are the ones in my `pricing.yaml`,
-  under the invented names frontier-large and economy-small.
+- **Prices.** The prices and cache figures in the world's docs are the ones in my `pricing.yaml`.
+  The model ids are shortened (`nemotron-3-ultra` for `nvidia/nemotron-3-ultra-550b-a55b:free`).
 - **Not modelled.** A floor lost to a misread policy key, a prompt prefix that stops being cached,
   compaction resetting a cache, and a ticket's wording pushing the decision engine toward a cheaper
   model have no scenario here. The first two were drafted and dropped because no catalogue mechanism
@@ -76,3 +76,16 @@ APIs), so the world is drawn in those. That costs some likeness:
 - **Prompt caching prices B**: OpenAI, Prompt caching, API documentation.
 - **Gateway free-tier limits**: OpenRouter, API limits.
 - **Brier 1950**: Glenn W. Brier, Verification of forecasts expressed in terms of probability.
+- **Gemini thought signatures**: Google, Gemini API documentation, "Thought signatures"
+  (ai.google.dev/gemini-api/docs/generate-content/thought-signatures). A function call sent back
+  without its signature is refused with a 400; validation cannot be switched off. Read 9 December 2026.
+- **Gemini rate limits**: Google, Gemini API documentation, "Rate limits"
+  (ai.google.dev/gemini-api/docs/rate-limits). Limits are applied per project, not per API key; past
+  them the API answers 429. Read 9 December 2026.
+- **Vendor usage fields**: NVIDIA AIPerf documentation, "Vendor usage field reference". OpenAI style
+  `prompt_tokens_details.cached_tokens`, Anthropic `cache_read_input_tokens`, Gemini
+  `usageMetadata.cachedContentTokenCount`. Read 9 December 2026.
+
+The last three are also quoted inside the world, in the policy-repo doc "Vendor behaviour the router
+depends on", so that a responder (and the platform's grader) can see each mechanism's basis without
+this file.
