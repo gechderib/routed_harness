@@ -1,0 +1,115 @@
+# Routed Harness
+
+A model router for the [Pi coding agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent).
+Before every LLM call it chooses a model and a reasoning effort from a readable policy, prices the
+switch before making it, and writes down why.
+
+- What the router may do: [POLICY.md](POLICY.md) (the rules) and [policy.yaml](policy.yaml) (the numbers).
+- How it works: [DESIGN.md](DESIGN.md).
+- What was measured: [RESULTS.md](RESULTS.md), with [CLAIMS.md](CLAIMS.md) and [KNOWN_GAPS.md](KNOWN_GAPS.md).
+- What failed, against what I predicted: [FAILURES.md](FAILURES.md) and [PREDICTIONS.md](PREDICTIONS.md).
+- One-page recommendation: [MEMO.md](MEMO.md).
+
+## Versions
+
+| Item | Version |
+|---|---|
+| Pi | `@earendil-works/pi-coding-agent` 1.8.0 |
+| Harbor | 0.28.0, agent adapter `pi`; ours is `eval/routed_pi.py` (a subclass that loads the plugin) |
+| Dataset | `swe-rebench/swe-rebench-leaderboard` at `sha256:ebe7444e313a0d8db94fa541139826eaebe2b0abcd4900c6f73e750494910dca` |
+| Node | 22.19 or newer |
+| Policy | 1.2.0 |
+
+## Models
+
+| Name | Provider | Model | List price per million tokens (input / output) |
+|---|---|---|---|
+| `cheap` | OpenRouter | `nvidia/nemotron-3-ultra-550b-a55b:free` | $0.25 / $2.00 |
+| `strong` | Google | `gemini-4-hydrogen` | $1.50 / $7.50 |
+
+Two providers; the strong model's list price is 6 times the cheap one's on input. Both are used on
+free tiers. Nothing was billed: every cost in this repository is computed at the list prices in
+[pricing.yaml](pricing.yaml).
+
+## Install
+
+Pi has no permission prompts, so run it in a container. Keys go in `.env` (see `.env.example`):
+`OPEN_ROUTER_API_KEY` and `GEMINI_API_KEY`.
+
+One command installs the plugin into Pi 1.8.0:
+
+```bash
+pi install git:github.com/gechderib/routed_harness
+```
+
+Then start Pi with routing on:
+
+```bash
+pi --model router/auto
+```
+
+To try it without installing anything on your machine, `scripts/sandbox.sh` builds a container with
+Pi 1.8.0, loads the plugin and starts Pi with routing on.
+
+## Use
+
+| Command | What it does |
+|---|---|
+| `/route` | Explains the latest decisions: rule, reason, price of staying and of switching |
+| `/route off` | Switches routing off and pins Pi to the strong model |
+| `/route on` | Resumes routing |
+| `/route receipt` | Models used, cost, cache hit rate, estimated cost if pinned |
+| `/route engine heuristic` or `llm-judge` | Swaps the decision engine; the policy is unchanged |
+
+## Run a configuration through Harbor
+
+One command runs one configuration on a list of task ids:
+
+```bash
+eval/run.sh A    HELDOUT.md    # Pi pinned to the strong model, default effort
+eval/run.sh B    HELDOUT.md    # Pi pinned to the cheap model
+eval/run.sh best HELDOUT.md    # Pi with this plugin (ROUTER_ENGINE=heuristic by default)
+```
+
+Harbor writes each job to `runs/<config>/`. Then:
+
+```bash
+npm run collect                # copies traces to traces/, fills in pass or fail, writes RESULTS.md
+npm run replay -- traces/best/*/decisions-*.jsonl    # re-derives every decision from its trace line
+```
+
+## Develop
+
+```bash
+npm install
+npm test          # unit tests, no network and no Pi
+npm run typecheck
+npm run lint
+```
+
+## Layout
+
+```
+policy.yaml  pricing.yaml     the policy and the price table (the only two files a non-engineer edits)
+src/index.ts                  Pi adapter: the only file that imports Pi
+src/router.ts                 one decision: signals -> engine -> estimate -> policy -> trace
+src/signals/  src/engines/  src/cost/  src/policy/  src/context/  src/subtask/  src/observe/
+eval/run.sh  eval/routed_pi.py  eval/collect.ts  eval/replay.ts
+eval/probes/                  small experiments on switching and caching, with their raw results
+interim/                      the Week 1 interim: a simulated world and three failure scenarios
+runs/  traces/                Harbor's output and the router's decision traces for the held-out runs
+```
+
+## Credits
+
+- **Pi** (Earendil Works, MIT). `src/subtask/run.ts` follows the process handling of Pi's example
+  `examples/extensions/subagent`; the router is registered through Pi's virtual-model API, described
+  in Pi's `docs/virtual-models.md`.
+- **Harbor** runs the tasks; `eval/routed_pi.py` subclasses its `Pi` agent.
+- **SWE-rebench** (Nebius AI R&D) supplies the tasks.
+- The `llm-judge` engine is my own stand-in for a hosted decision model. I did not use Jev: its API
+  has no free tier.
+- Google's thought-signature documentation is the source for the one request repair in
+  `src/context/repair.ts`.
+
+Everything else in `src/`, `eval/` and `tests/` is my own work, written with an AI coding assistant.

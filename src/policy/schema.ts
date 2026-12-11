@@ -10,7 +10,15 @@ const policySchema = z
 	.object({
 		version: z.string().regex(/^\d+\.\d+\.\d+$/),
 		models: z.record(
-			z.object({ provider: z.string(), id: z.string(), tier: z.number().int().min(1), default_effort: effort, max_effort: effort }).strict(),
+			z
+				.object({
+					provider: z.string(),
+					id: z.string(),
+					tier: z.number().int().min(1),
+					default_effort: effort,
+					max_effort: effort,
+				})
+				.strict(),
 		),
 		pinned_model: z.string(),
 		start_model: z.string(),
@@ -27,7 +35,11 @@ const policySchema = z
 			})
 			.strict(),
 		step_down: z
-			.object({ clean_turns: z.number().int().min(1), min_engine_confidence: z.number().min(0).max(1), payback_within_calls: z.number().int().min(0) })
+			.object({
+				clean_turns: z.number().int().min(1),
+				min_engine_confidence: z.number().min(0).max(1),
+				payback_within_calls: z.number().int().min(0),
+			})
 			.strict(),
 		no_switch: z
 			.object({
@@ -36,7 +48,14 @@ const policySchema = z
 				min_engine_confidence: z.number().min(0).max(1),
 			})
 			.strict(),
-		subtask: z.object({ default_model: z.string(), max_per_task: z.number().int().min(0) }).strict(),
+		context: z.object({ gemini_tool_call_repair: z.boolean() }).strict(),
+		provider_trouble: z.object({ failures_before_fallback: z.number().int().min(1) }).strict(),
+		subtask: z
+			.object({
+				default_model: z.string(),
+				max_per_task: z.number().int().min(0),
+			})
+			.strict(),
 	})
 	.strict();
 
@@ -48,16 +67,39 @@ export interface Policy {
 	costCeilingUsd: number;
 	latencyTargetMs: number;
 	sensitivePaths: { path: string; minTier: number }[];
-	stepUp: { signalsNeeded: number; failedCommands: number; failedTestRuns: number; editsToSameFile: number; turnsWithoutProgress: number };
-	stepDown: { cleanTurns: number; minEngineConfidence: number; paybackWithinCalls: number };
-	noSwitch: { maxSwitchesPerTask: number; minCallsBetweenSwitches: number; minEngineConfidence: number };
+	stepUp: {
+		signalsNeeded: number;
+		failedCommands: number;
+		failedTestRuns: number;
+		editsToSameFile: number;
+		turnsWithoutProgress: number;
+	};
+	stepDown: {
+		cleanTurns: number;
+		minEngineConfidence: number;
+		paybackWithinCalls: number;
+	};
+	noSwitch: {
+		maxSwitchesPerTask: number;
+		minCallsBetweenSwitches: number;
+		minEngineConfidence: number;
+	};
+	context: { geminiToolCallRepair: boolean };
+	providerTrouble: { failuresBeforeFallback: number };
 	subtask: { defaultModel: string; maxPerTask: number };
 }
 
 export function parsePolicy(yamlText: string): Policy {
 	const raw = policySchema.parse(parse(yamlText));
 	const pool: PoolModel[] = Object.entries(raw.models)
-		.map(([key, m]) => ({ key, provider: m.provider, id: m.id, tier: m.tier, defaultEffort: m.default_effort, maxEffort: m.max_effort }))
+		.map(([key, m]) => ({
+			key,
+			provider: m.provider,
+			id: m.id,
+			tier: m.tier,
+			defaultEffort: m.default_effort,
+			maxEffort: m.max_effort,
+		}))
 		.sort((a, b) => a.tier - b.tier);
 	const keys = new Set(pool.map((m) => m.key));
 	for (const [field, key] of [
@@ -78,7 +120,10 @@ export function parsePolicy(yamlText: string): Policy {
 		startModel: raw.start_model,
 		costCeilingUsd: raw.cost_ceiling_usd_per_task,
 		latencyTargetMs: raw.latency_target_ms_per_call,
-		sensitivePaths: raw.sensitive_paths.map((s) => ({ path: s.path, minTier: s.min_tier })),
+		sensitivePaths: raw.sensitive_paths.map((s) => ({
+			path: s.path,
+			minTier: s.min_tier,
+		})),
 		stepUp: {
 			signalsNeeded: raw.step_up.signals_needed,
 			failedCommands: raw.step_up.failed_commands,
@@ -96,7 +141,14 @@ export function parsePolicy(yamlText: string): Policy {
 			minCallsBetweenSwitches: raw.no_switch.min_calls_between_switches,
 			minEngineConfidence: raw.no_switch.min_engine_confidence,
 		},
-		subtask: { defaultModel: raw.subtask.default_model, maxPerTask: raw.subtask.max_per_task },
+		context: { geminiToolCallRepair: raw.context.gemini_tool_call_repair },
+		providerTrouble: {
+			failuresBeforeFallback: raw.provider_trouble.failures_before_fallback,
+		},
+		subtask: {
+			defaultModel: raw.subtask.default_model,
+			maxPerTask: raw.subtask.max_per_task,
+		},
 	};
 }
 

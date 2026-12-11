@@ -7,7 +7,12 @@
 import { type Advice, type DecisionEngine, EFFORTS, type EngineInput } from "../types.ts";
 
 /** Each weight is the share of a full "trouble" score one unit of the signal adds. */
-export const WEIGHTS = { failedTestRun: 0.3, failedCommand: 0.15, repeatedEdit: 0.15, stalledTurn: 0.1 } as const;
+export const WEIGHTS = {
+	failedTestRun: 0.3,
+	failedCommand: 0.15,
+	repeatedEdit: 0.15,
+	stalledTurn: 0.1,
+} as const;
 
 export function troubleScore(s: EngineInput["signals"]): number {
 	const raw =
@@ -31,14 +36,33 @@ export class HeuristicEngine implements DecisionEngine {
 		const facts = `${signals.failedTestRuns} failed test runs, ${signals.failedCommands} failed commands, max ${signals.maxEditsSameFile} edits to one file, ${signals.turnsWithoutProgress} stalled turns, ${signals.cleanTurns} clean turns`;
 
 		if (score >= 0.5) {
-			if (above) return { engine: this.name, model: above.key, effort: above.defaultEffort, confidence: round2(0.5 + score / 2), reason: `run is struggling (${facts})` };
+			if (above)
+				return {
+					engine: this.name,
+					model: above.key,
+					effort: above.defaultEffort,
+					confidence: round2(0.5 + score / 2),
+					reason: `run is struggling (${facts})`,
+				};
 			const harder = EFFORTS[Math.min(EFFORTS.indexOf(current?.effort ?? here.defaultEffort) + 1, EFFORTS.indexOf(here.maxEffort))];
-			return { engine: this.name, model: here.key, effort: harder, confidence: round2(0.5 + score / 2), reason: `run is struggling on the top tier (${facts})` };
+			return {
+				engine: this.name,
+				model: here.key,
+				effort: harder,
+				confidence: round2(0.5 + score / 2),
+				reason: `run is struggling on the top tier (${facts})`,
+			};
 		}
 		if (current && below && score === 0 && signals.cleanTurns >= 3) {
 			// Confidence grows with each further clean turn, capped below certainty.
 			const confidence = round2(Math.min(0.95, 0.7 + 0.05 * (signals.cleanTurns - 3)));
-			return { engine: this.name, model: below.key, effort: below.defaultEffort, confidence, reason: `run is going smoothly (${facts})` };
+			return {
+				engine: this.name,
+				model: below.key,
+				effort: below.defaultEffort,
+				confidence,
+				reason: `run is going smoothly (${facts})`,
+			};
 		}
 		return {
 			engine: this.name,

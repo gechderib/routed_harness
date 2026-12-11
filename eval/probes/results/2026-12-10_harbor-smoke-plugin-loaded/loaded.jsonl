@@ -1,0 +1,2 @@
+{"ts":"2026-12-10T06:23:33.071Z","event":"plugin_loaded","session":"01a25e9f-0746-7004-8ba3-4bbdeac065de","plugin":"pi-routed-harness","piVersion":"1.8.0","policyVersion":"1.2.0","engine":"heuristic","mode":"json","selectedModel":"google/gemini-4-hydrogen","pool":["cheap=openrouter/nvidia/nemotron-3-ultra-550b-a55b:free","strong=google/gemini-4-hydrogen"]}
+{"ts":"2026-12-10T06:23:33.072Z","event":"plugin_loaded","session":"01a25e9f-0746-7004-8ba3-4bbdeac065de","plugin":"pi-routed-harness","autoselect":"router/auto selected"}

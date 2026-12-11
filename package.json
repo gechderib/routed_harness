@@ -18,9 +18,11 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "biome check src tests",
+    "lint": "biome check src tests eval",
     "bundle": "esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/routed-harness.js --external:@earendil-works/* --external:typebox",
-    "replay": "tsx eval/replay.ts"
+    "replay": "tsx eval/replay.ts",
+    "collect": "tsx eval/collect.ts",
+    "estimates": "tsx eval/estimates.ts"
   },
   "dependencies": {
     "yaml": "^2.9.1",

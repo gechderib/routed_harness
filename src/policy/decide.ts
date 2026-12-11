@@ -6,6 +6,7 @@
  * so nothing upstream (engine, task text, budgets) can push a decision under a floor.
  */
 import { estimateSwitch, type PriceTable } from "../cost/estimator.ts";
+import { isTransient } from "../signals/failures.ts";
 import { type Advice, type Decision, EFFORTS, type Effort, type ModelChoice, type PoolModel, type Signals, type SwitchEstimate } from "../types.ts";
 import type { Policy } from "./schema.ts";
 
@@ -53,7 +54,10 @@ export function decide(input: PolicyInput): PolicyOutput {
 	const tier = (c: ModelChoice) => byKey(c.model).tier;
 	const rank = (c: ModelChoice) => tier(c) * 100 + effortIdx(c.effort);
 	const cheapestAtOrAbove = (t: number): PoolModel => pool.find((m) => m.tier >= t) ?? pool[pool.length - 1];
-	const atDefault = (m: PoolModel): ModelChoice => ({ model: m.key, effort: m.defaultEffort });
+	const atDefault = (m: PoolModel): ModelChoice => ({
+		model: m.key,
+		effort: m.defaultEffort,
+	});
 
 	const fired: string[] = [];
 	const notes: string[] = [];
@@ -62,7 +66,10 @@ export function decide(input: PolicyInput): PolicyOutput {
 	// allowed-models: advice naming a model outside the pool is discarded; effort is clamped.
 	const adviceModel = pool.find((m) => m.key === advice.model);
 	const adv: ModelChoice | null = adviceModel
-		? { model: adviceModel.key, effort: EFFORTS[Math.min(effortIdx(advice.effort), effortIdx(adviceModel.maxEffort))] }
+		? {
+				model: adviceModel.key,
+				effort: EFFORTS[Math.min(effortIdx(advice.effort), effortIdx(adviceModel.maxEffort))],
+			}
 		: null;
 	if (!adv) fired.push("allowed-models");
 	const adviceTrusted = adv != null && advice.confidence >= policy.noSwitch.minEngineConfidence;
@@ -82,6 +89,29 @@ export function decide(input: PolicyInput): PolicyOutput {
 		// retry-stays / direct-stays: a retry or a housekeeping request (e.g. a compaction summary) keeps the model.
 		cand = current;
 		fired.push(reason === "retry" ? "retry-stays" : "direct-stays");
+
+		// provider-trouble-fallback: the provider keeps refusing this model, so the retry goes elsewhere.
+		const f = signals.providerFailure;
+		if (reason === "retry" && f && f.model === current.model && isTransient(f.kind) && f.consecutive >= policy.providerTrouble.failuresBeforeFallback) {
+			const why = `${current.model} was refused ${f.consecutive} times in a row (${f.kind === "rate_limit" ? "too many requests" : "provider overloaded"})`;
+			const floorNow = floorTier(policy, signals);
+			const other = pool.find((m) => m.key !== current.model && m.tier >= floorNow);
+			if (!other) {
+				notes.push(`${why}; kept retrying it because no other allowed model meets tier ${floorNow}`);
+			} else if (signals.switchesSoFar >= policy.noSwitch.maxSwitchesPerTask) {
+				considered = atDefault(other);
+				fired.push("switch-limit");
+				notes.push(`${why}; did not move: already switched ${signals.switchesSoFar} times this task`);
+			} else if (other.tier > byKey(current.model).tier && signals.taskCostUsd >= policy.costCeilingUsd) {
+				considered = atDefault(other);
+				fired.push("cost-ceiling");
+				notes.push(`${why}; did not move up: the task has spent $${signals.taskCostUsd.toFixed(2)}, ceiling is $${policy.costCeilingUsd.toFixed(2)}`);
+			} else {
+				cand = atDefault(other);
+				fired.push("provider-trouble-fallback");
+				notes.push(`${why}, so the retry goes to ${other.key}`);
+			}
+		}
 	} else {
 		cand = current;
 
@@ -114,7 +144,10 @@ export function decide(input: PolicyInput): PolicyOutput {
 			const next = pool.find((m) => m.tier > cur.tier);
 			const target: ModelChoice = next
 				? atDefault(next)
-				: { model: cur.key, effort: EFFORTS[Math.min(effortIdx(current.effort) + 1, effortIdx(cur.maxEffort))] };
+				: {
+						model: cur.key,
+						effort: EFFORTS[Math.min(effortIdx(current.effort) + 1, effortIdx(cur.maxEffort))],
+					};
 			// Also fires when the engine already asked for the same step: the run's own evidence is the stronger reason.
 			if (rank(target) > rank(cand) || (same(target, cand) && !same(cand, current))) {
 				cand = target;
@@ -132,12 +165,7 @@ export function decide(input: PolicyInput): PolicyOutput {
 		}
 
 		// latency-target: calls are already slow, do not raise effort.
-		if (
-			cand.model === current.model &&
-			effortIdx(cand.effort) > effortIdx(current.effort) &&
-			signals.medianLatencyMs != null &&
-			signals.medianLatencyMs > policy.latencyTargetMs
-		) {
+		if (cand.model === current.model && effortIdx(cand.effort) > effortIdx(current.effort) && signals.medianLatencyMs != null && signals.medianLatencyMs > policy.latencyTargetMs) {
 			considered = cand;
 			cand = current;
 			fired.push("latency-target");
@@ -206,5 +234,15 @@ export function decide(input: PolicyInput): PolicyOutput {
 			: "";
 	const explanation = `${head}${notes.length ? `: ${notes.join("; ")}` : ""}.${money}`;
 
-	return { decision: { choice: cand, action, rule, rulesFired: fired, explanation, loses }, estimate };
+	return {
+		decision: {
+			choice: cand,
+			action,
+			rule,
+			rulesFired: fired,
+			explanation,
+			loses,
+		},
+		estimate,
+	};
 }

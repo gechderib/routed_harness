@@ -1,7 +1,7 @@
 # Copperline routing policy. This one file decides what the router may do.
 # The decision engine only gives advice; every rule below is applied AFTER that advice.
 # POLICY.md explains each rule in plain words. Change the version when you change a rule.
-version: "1.0.0"
+version: "1.2.0"
 
 # --- Which models are allowed -------------------------------------------------
 # tier 1 is the cheapest. A higher tier is a stronger, dearer model.
@@ -66,6 +66,23 @@ no_switch:
   min_calls_between_switches: 3
   # Engine advice below this confidence is ignored.
   min_engine_confidence: 0.6
+
+# --- When a provider refuses calls ---------------------------------------------
+# A provider can refuse a call: too many requests (429) or overloaded (503). Pi retries the
+# call. After this many refusals in a row on one model, the retry goes to another allowed
+# model instead of waiting. A floor still applies: if no other model meets the floor, the
+# router keeps retrying the same model.
+provider_trouble:
+  failures_before_fallback: 2
+
+# --- The one change the router makes to a request -------------------------------
+# Everywhere except a sub-task's spec the router leaves Pi's request alone. The single exception:
+# when a session moves from another model onto Gemini, Gemini refuses tool calls it did not sign
+# (HTTP 400). With this on, those tool calls are marked with Google's documented "history from
+# another model" value. It adds one field per tool call and changes no text or order.
+# Off: such a move is refused by Gemini with a 400 and the turn is lost (see POLICY.md, gemini-history-repair).
+context:
+  gemini_tool_call_repair: true
 
 # --- Sub-tasks ----------------------------------------------------------------
 # A sub-task runs in a fresh context from a written spec, so its cache is cold anyway.

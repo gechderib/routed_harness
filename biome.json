@@ -1,0 +1,5 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+	"formatter": { "indentStyle": "tab", "lineWidth": 180 },
+	"linter": { "enabled": true, "rules": { "preset": "recommended" } }
+}

@@ -1,11 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { cacheStatus, costOfUsage, estimatePinnedCost, estimateSwitch } from "../src/cost/estimator.ts";
 import type { ModelPrice } from "../src/types.ts";
-import { signals } from "./helpers.ts";
+import { prices, signals } from "./helpers.ts";
 
 // The brief's worked example: cache read 0.05x, cache write 1.25x, candidate at one fifth the price.
-const frontier: ModelPrice = { input: 10, output: 50, cacheRead: 0.5, cacheWrite: 12.5, cacheLifetimeSec: 300, minCacheableTokens: 1024, effortChangeKeepsCache: false };
-const fifth: ModelPrice = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheLifetimeSec: 300, minCacheableTokens: 1024, effortChangeKeepsCache: false };
+const frontier: ModelPrice = {
+	input: 10,
+	output: 50,
+	cacheRead: 0.5,
+	cacheWrite: 12.5,
+	cacheLifetimeSec: 300,
+	minCacheableTokens: 1024,
+	effortChangeKeepsCache: false,
+};
+const fifth: ModelPrice = {
+	input: 2,
+	output: 10,
+	cacheRead: 0.1,
+	cacheWrite: 2.5,
+	cacheLifetimeSec: 300,
+	minCacheableTokens: 1024,
+	effortChangeKeepsCache: false,
+};
 const table = { frontier, fifth };
 const on = (model: string) => ({ model, effort: "medium" as const });
 
@@ -74,5 +90,40 @@ describe("costing reported usage", () => {
 		);
 		const expected = (10_000 * 12.5 + 100 * 50 + 10_000 * 0.5 + 2000 * 12.5 + 100 * 50) / 1e6;
 		expect(usd).toBeCloseTo(expected, 6);
+	});
+});
+
+describe("observed cache beats assumed cache", () => {
+	const cur = { model: "cheap", effort: "medium" } as const;
+	const up = { model: "strong", effort: "medium" } as const;
+
+	it("is cold when the provider reported no cached tokens on a second call in a row", () => {
+		const est = estimateSwitch(signals({ callsOnCurrentModel: 2, lastCachedInputTokens: 0 }), cur, up, prices);
+		expect(est.cacheWarm).toBe(false);
+		expect(est.cacheState).toMatch(/reported no cached tokens/);
+	});
+
+	it("does not conclude anything from the first call on a model, which never reads a cache", () => {
+		expect(estimateSwitch(signals({ callsOnCurrentModel: 1, lastCachedInputTokens: 0 }), cur, up, prices).cacheWarm).toBe(true);
+	});
+});
+
+describe("tool output added since the last call", () => {
+	const cur = { model: "strong", effort: "medium" } as const;
+
+	it("is billed at the full input price on a warm cache, not at the cache-read price", () => {
+		const base = estimateSwitch(signals({ appendedTokens: 0 }), cur, cur, prices);
+		const withTool = estimateSwitch(signals({ appendedTokens: 10_000 }), cur, cur, prices);
+		expect(base.cacheWarm).toBe(true);
+		// 10,000 tokens x $1.50 per million = $0.015 more.
+		expect(withTool.stayUsd as number).toBeCloseTo((base.stayUsd as number) + 0.015, 6);
+		expect(withTool.appendedTokens).toBe(10_000);
+	});
+
+	it("makes a switch dearer too, because the candidate has none of it cached", () => {
+		const up = { model: "cheap", effort: "medium" } as const;
+		const a = estimateSwitch(signals({ appendedTokens: 0 }), cur, up, prices);
+		const b = estimateSwitch(signals({ appendedTokens: 10_000 }), cur, up, prices);
+		expect(b.switchUsd).toBeGreaterThan(a.switchUsd);
 	});
 });

@@ -13,7 +13,13 @@ export interface ChildResult {
 	text: string;
 	error?: string;
 	calls: number;
-	usage: { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number };
+	usage: {
+		input: number;
+		output: number;
+		cacheRead: number;
+		cacheWrite: number;
+		cost: number;
+	};
 	model?: string;
 	provider?: string;
 	durationMs: number;
@@ -28,7 +34,13 @@ function piInvocation(args: string[]): { command: string; args: string[] } {
 
 export function runChild(opts: { provider: string; model: string; effort: string; spec: string; cwd: string; signal?: AbortSignal; timeoutMs: number }): Promise<ChildResult> {
 	const started = Date.now();
-	const result: ChildResult = { ok: false, text: "", calls: 0, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 }, durationMs: 0 };
+	const result: ChildResult = {
+		ok: false,
+		text: "",
+		calls: 0,
+		usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+		durationMs: 0,
+	};
 	const args = ["--mode", "json", "-p", "--no-session", "--no-extensions", "--provider", opts.provider, "--model", opts.model, "--thinking", opts.effort, opts.spec];
 	const { command, args: full } = piInvocation(args);
 
@@ -52,13 +64,20 @@ export function runChild(opts: { provider: string; model: string; effort: string
 				result.provider = m.provider;
 				stopReason = m.stopReason;
 				if (m.errorMessage) result.error = m.errorMessage;
-				const text = (m.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("\n");
+				const text = (m.content ?? [])
+					.filter((c: { type: string }) => c.type === "text")
+					.map((c: { text: string }) => c.text)
+					.join("\n");
 				if (text) result.text = text;
 			} catch {
 				// not a JSON event line
 			}
 		};
-		const proc = spawn(command, full, { cwd: opts.cwd, shell: false, stdio: ["ignore", "pipe", "pipe"] });
+		const proc = spawn(command, full, {
+			cwd: opts.cwd,
+			shell: false,
+			stdio: ["ignore", "pipe", "pipe"],
+		});
 		const kill = () => proc.kill("SIGTERM");
 		const timer = setTimeout(() => {
 			result.error = `sub-task timed out after ${opts.timeoutMs} ms`;

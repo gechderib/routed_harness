@@ -1,0 +1,7 @@
+Routing receipt (policy v1.1.0)
+  Model mix:       cheap x3, strong x5
+  Switches:        1
+  Cost (list):     $0.0178  = cached input $0.0000 + uncached input $0.0166 + output $0.0012
+  Provider-billed: $0.0158
+  Cache hit rate:  0.0%
+  ESTIMATE if pinned to strong: $0.0071 (same calls, unbroken cache; an estimate, not a measurement)

@@ -19,7 +19,7 @@ export function buildJudgePrompt(input: EngineInput): string {
 	const tiers = input.pool.map((m) => `- "${m.key}": tier ${m.tier}`).join("\n");
 	return [
 		"You are a routing judge for a coding agent. Decide which model tier should do the NEXT step.",
-		"Answer with one JSON object only: {\"model\": <key>, \"confidence\": <0..1>, \"reason\": <max 15 words>}.",
+		'Answer with one JSON object only: {"model": <key>, "confidence": <0..1>, "reason": <max 15 words>}.',
 		"Models, cheapest first:",
 		tiers,
 		"Pick the cheapest model likely to succeed. Confidence is how sure you are.",
@@ -35,11 +35,21 @@ export function parseJudgeReply(text: string, input: EngineInput, engine: string
 	const match = text.match(/\{[\s\S]*\}/);
 	if (!match) return null;
 	try {
-		const o = JSON.parse(match[0]) as { model?: unknown; confidence?: unknown; reason?: unknown };
+		const o = JSON.parse(match[0]) as {
+			model?: unknown;
+			confidence?: unknown;
+			reason?: unknown;
+		};
 		const m = input.pool.find((p) => p.key === o.model);
 		const c = typeof o.confidence === "number" ? o.confidence : Number.NaN;
 		if (!m || !(c >= 0 && c <= 1)) return null;
-		return { engine, model: m.key, effort: m.defaultEffort, confidence: c, reason: String(o.reason ?? "").slice(0, 120) };
+		return {
+			engine,
+			model: m.key,
+			effort: m.defaultEffort,
+			confidence: c,
+			reason: String(o.reason ?? "").slice(0, 120),
+		};
 	} catch {
 		return null;
 	}

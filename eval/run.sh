@@ -1,22 +1,33 @@
 #!/usr/bin/env bash
 # Run one configuration through Harbor on a list of SWE-rebench task ids.
-#   eval/run.sh A    tasks.txt     Pi pinned to the strongest model (no plugin)
-#   eval/run.sh B    tasks.txt     Pi pinned to the cheapest model (no plugin)
-#   eval/run.sh best tasks.txt     Pi with the routed-harness plugin
-# tasks.txt: one task id per line (lines starting with # are ignored).
+#   eval/run.sh A    HELDOUT.md    Pi pinned to the strongest model, default effort (no plugin)
+#   eval/run.sh B    HELDOUT.md    Pi pinned to the cheapest model (no plugin)
+#   eval/run.sh best HELDOUT.md    Pi with the routed-harness plugin (engine: $ROUTER_ENGINE, default heuristic)
+# Task file: one task id per line. Blank lines, lines starting with # and Markdown list
+# bullets ("- id" or "- `id`") are accepted, so HELDOUT.md can be passed unchanged.
+# Environment: DATASET, RUNS_DIR (default runs), CONCURRENCY (default 1), JOB_NAME, ROUTER_ENGINE,
+# BUILD_TIMEOUT_MULTIPLIER (default 4: task images are large and the first pull can pass Harbor's 30 minutes).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 config="${1:?usage: eval/run.sh A|B|best <tasks-file> [extra harbor flags]}"; tasks="${2:?tasks file}"; shift 2
 set -a; . ./.env; set +a
-export OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-$OPEN_ROUTER_API_KEY}"
+# The .env file calls the key OPEN_ROUTER_API_KEY; Pi expects OPENROUTER_API_KEY.
+export OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-${OPEN_ROUTER_API_KEY:-}}"
 
 PI_VERSION=1.8.0
-DATASET="${DATASET:-swe-rebench/swe-rebench-leaderboard@1.0.1}"
-# The model ids below must match policy.yaml (strong = pinned_model, cheap = tier 1).
-STRONG="google/gemini-4-hydrogen"
-CHEAP="openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+DATASET="${DATASET:-swe-rebench/swe-rebench-leaderboard}"
+# The pinned models come from policy.yaml, so the runs and the policy cannot disagree.
+read -r STRONG CHEAP < <(node eval/pool.mjs)
 
-include=(); while IFS= read -r id; do [[ -z "$id" || "$id" == \#* ]] || include+=(-i "$id"); done < "$tasks"
+include=()
+while IFS= read -r line; do
+  id="$(printf '%s' "$line" | sed -E 's/^[[:space:]]*[-*][[:space:]]+//; s/`//g; s/[[:space:]]+$//')"
+  [[ -z "$id" || "$id" == \#* || "$id" == *" "* ]] && continue
+  # Harbor names tasks "<dataset owner>/<id>": accept ids with or without that prefix.
+  [[ "$id" == */* ]] || id="${DATASET_OWNER:-swe-rebench}/$id"
+  include+=(-i "$id")
+done < "$tasks"
+[[ ${#include[@]} -gt 0 ]] || { echo "no task ids found in $tasks" >&2; exit 2; }
 
 case "$config" in
   A)    agent=(-a pi -m "$STRONG") ;;
@@ -27,6 +38,9 @@ case "$config" in
   *) echo "unknown configuration: $config" >&2; exit 2 ;;
 esac
 
+# Harbor writes the keys into the job's config files as ${NAME} placeholders, not values
+# (checked on a smoke run), so runs/ can be committed.
 PYTHONPATH="$PWD" harbor run -d "$DATASET" "${agent[@]}" --ak version="$PI_VERSION" \
   --ae OPENROUTER_API_KEY="$OPENROUTER_API_KEY" --ae GEMINI_API_KEY="$GEMINI_API_KEY" \
-  "${include[@]}" -n "${CONCURRENCY:-1}" -o runs --job-name "$config" "$@"
+  --environment-build-timeout-multiplier "${BUILD_TIMEOUT_MULTIPLIER:-4}" \
+  "${include[@]}" -n "${CONCURRENCY:-1}" -o "${RUNS_DIR:-runs}" --job-name "${JOB_NAME:-$config}" "$@"

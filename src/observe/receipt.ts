@@ -7,14 +7,28 @@ export interface Receipt {
 	policyVersion: string;
 	calls: number;
 	subtasks: number;
+	/** Calls a provider refused, by kind (rate_limit, overloaded, rejected, other). */
+	refusedCalls: Record<string, number>;
+	/** Requests whose history was repaired for Gemini after a switch. */
+	repairedRequests: number;
 	switches: number;
 	/** LLM calls per model key. */
 	modelMix: Record<string, number>;
-	tokens: { uncachedInput: number; cacheRead: number; cacheWrite: number; output: number };
+	tokens: {
+		uncachedInput: number;
+		cacheRead: number;
+		cacheWrite: number;
+		output: number;
+	};
 	/** Share of all input tokens that the provider served from cache. */
 	cacheHitRate: number | null;
 	/** USD at pricing.yaml list prices. */
-	listCost: { cachedInput: number; uncachedInput: number; output: number; total: number };
+	listCost: {
+		cachedInput: number;
+		uncachedInput: number;
+		output: number;
+		total: number;
+	};
 	/** USD Pi computed from the provider's own catalog (0 on free models). */
 	reportedCostUsd: number;
 	pinnedModel: string;
@@ -45,14 +59,24 @@ export function buildReceipt(records: TraceRecord[], policy: Policy, prices: Pri
 		listCost.total += c.total;
 	}
 	const inputTotal = tokens.uncachedInput + tokens.cacheRead + tokens.cacheWrite;
-	const mainCalls = done.filter((r) => r.level === "call").map((r) => {
-		const a = r.actual as NonNullable<TraceRecord["actual"]>;
-		return { inputTotal: a.uncachedInput + a.cacheRead + a.cacheWrite, output: a.output };
-	});
-	const subCalls = done.filter((r) => r.level === "subtask").map((r) => {
-		const a = r.actual as NonNullable<TraceRecord["actual"]>;
-		return { inputTotal: a.uncachedInput + a.cacheRead + a.cacheWrite, output: a.output };
-	});
+	const mainCalls = done
+		.filter((r) => r.level === "call")
+		.map((r) => {
+			const a = r.actual as NonNullable<TraceRecord["actual"]>;
+			return {
+				inputTotal: a.uncachedInput + a.cacheRead + a.cacheWrite,
+				output: a.output,
+			};
+		});
+	const subCalls = done
+		.filter((r) => r.level === "subtask")
+		.map((r) => {
+			const a = r.actual as NonNullable<TraceRecord["actual"]>;
+			return {
+				inputTotal: a.uncachedInput + a.cacheRead + a.cacheWrite,
+				output: a.output,
+			};
+		});
 	const pinnedPrice = prices[policy.pinnedModel];
 	// Sub-tasks are separate contexts: each is priced as its own cold-start conversation.
 	const pinned = estimatePinnedCost(mainCalls, pinnedPrice) + subCalls.reduce((sum, c) => sum + estimatePinnedCost([c], pinnedPrice), 0);
@@ -60,11 +84,21 @@ export function buildReceipt(records: TraceRecord[], policy: Policy, prices: Pri
 		policyVersion: policy.version,
 		calls: done.filter((r) => r.level === "call").length,
 		subtasks: records.filter((r) => r.level === "subtask").length,
+		refusedCalls: records.reduce<Record<string, number>>((acc, r) => {
+			if (r.error) acc[r.error.kind] = (acc[r.error.kind] ?? 0) + 1;
+			return acc;
+		}, {}),
+		repairedRequests: records.filter((r) => r.contextRepair).length,
 		switches: records.filter((r) => r.level === "call" && (r.policy.action === "switch_model" || r.policy.action === "change_effort")).length,
 		modelMix,
 		tokens,
 		cacheHitRate: inputTotal ? Math.round((tokens.cacheRead / inputTotal) * 1000) / 1000 : null,
-		listCost: { cachedInput: round6(listCost.cachedInput), uncachedInput: round6(listCost.uncachedInput), output: round6(listCost.output), total: round6(listCost.total) },
+		listCost: {
+			cachedInput: round6(listCost.cachedInput),
+			uncachedInput: round6(listCost.uncachedInput),
+			output: round6(listCost.output),
+			total: round6(listCost.total),
+		},
 		reportedCostUsd: round6(reported),
 		pinnedModel: policy.pinnedModel,
 		estimatedPinnedCostUsd: round6(pinned),
@@ -72,14 +106,22 @@ export function buildReceipt(records: TraceRecord[], policy: Policy, prices: Pri
 }
 
 export function formatReceipt(r: Receipt): string {
-	const mix = Object.entries(r.modelMix).map(([m, n]) => `${m} x${n}`).join(", ") || "no completed calls";
+	const mix =
+		Object.entries(r.modelMix)
+			.map(([m, n]) => `${m} x${n}`)
+			.join(", ") || "no completed calls";
 	const hit = r.cacheHitRate == null ? "n/a" : `${(r.cacheHitRate * 100).toFixed(1)}%`;
 	return [
 		`Routing receipt (policy v${r.policyVersion})`,
 		`  Model mix:       ${mix}${r.subtasks ? `  (+${r.subtasks} sub-task${r.subtasks > 1 ? "s" : ""})` : ""}`,
 		`  Switches:        ${r.switches}`,
+		`  Refused calls:   ${
+			Object.entries(r.refusedCalls)
+				.map(([kind, n]) => `${kind} x${n}`)
+				.join(", ") || "none"
+		}`,
 		`  Cost (list):     $${r.listCost.total.toFixed(4)}  = cached input $${r.listCost.cachedInput.toFixed(4)} + uncached input $${r.listCost.uncachedInput.toFixed(4)} + output $${r.listCost.output.toFixed(4)}`,
-		`  Provider-billed: $${r.reportedCostUsd.toFixed(4)}`,
+		`  Pi catalog cost: $${r.reportedCostUsd.toFixed(4)}  (what Pi itself computed from its model catalog; a cross-check on the line above)`,
 		`  Cache hit rate:  ${hit}`,
 		`  ESTIMATE if pinned to ${r.pinnedModel}: $${r.estimatedPinnedCostUsd.toFixed(4)} (same calls, unbroken cache; an estimate, not a measurement)`,
 	].join("\n");

@@ -3,20 +3,34 @@
  * Starts empty, is updated by events the adapter forwards, and is read before every decision.
  * It never looks at the task text and it never changes a model by itself.
  */
-import type { Signals } from "../types.ts";
+import type { FailureKind, ProviderFailure, Signals } from "../types.ts";
 
 /** Turns kept in the "recent" window for failure counts. */
 export const WINDOW_TURNS = 8;
 
-const TEST_COMMAND = /\b(pytest|py\.test|tox|nox|unittest|nose2?|go test|cargo test|npm (run )?test|yarn test|pnpm test|jest|vitest|mocha|mvn test|gradle test|make (test|check)|rspec|phpunit|ctest)\b/;
+const TEST_COMMAND =
+	/\b(pytest|py\.test|tox|nox|unittest|nose2?|go test|cargo test|npm (run )?test|yarn test|pnpm test|jest|vitest|mocha|mvn test|gradle test|make (test|check)|rspec|phpunit|ctest)\b/;
 
 export type SessionEvent =
 	| { type: "bash"; command: string; isError: boolean }
 	| { type: "edit"; path: string; isError: boolean }
 	| { type: "read"; path: string }
 	| { type: "turn_end" }
+	/** Pi added this many characters (a tool result) to the conversation since the last call. */
+	| { type: "appended"; chars: number }
 	| { type: "compaction" }
-	| { type: "call_end"; atMs: number; inputTotal: number; output: number; costUsd: number; latencyMs: number | null }
+	| {
+			type: "call_end";
+			atMs: number;
+			inputTotal: number;
+			/** Input tokens the provider says it served from cache on this call. */
+			cachedInput?: number;
+			output: number;
+			costUsd: number;
+			latencyMs: number | null;
+	  }
+	/** The provider refused the call: no tokens, no cache change. */
+	| { type: "call_failed"; model: string; kind: FailureKind }
 	| { type: "decision"; atMs: number; switched: boolean }
 	/** Spend outside the main conversation (a sub-task): counts toward the task's cost ceiling only. */
 	| { type: "extra_cost"; costUsd: number };
@@ -28,11 +42,17 @@ interface TurnTally {
 	progress: boolean;
 }
 
-const emptyTurn = (): TurnTally => ({ failedCommands: 0, failedTestRuns: 0, errors: 0, progress: false });
+const emptyTurn = (): TurnTally => ({
+	failedCommands: 0,
+	failedTestRuns: 0,
+	errors: 0,
+	progress: false,
+});
 
 export class SessionState {
 	private calls = 0;
 	private prefixTokens = 0;
+	private appendedChars = 0;
 	private outputTotal = 0;
 	private lastCallEndMs: number | null = null;
 	private compacted = false;
@@ -47,6 +67,9 @@ export class SessionState {
 	private latencies: number[] = [];
 	private switches = 0;
 	private callsSinceSwitch = 0;
+	private callsOnModel = 0;
+	private lastCachedInput: number | null = null;
+	private failure: ProviderFailure | null = null;
 
 	constructor(private readonly sensitivePatterns: string[] = []) {}
 
@@ -84,6 +107,9 @@ export class SessionState {
 			case "read":
 				this.noteSensitive(e.path);
 				break;
+			case "appended":
+				this.appendedChars += e.chars;
+				break;
 			case "turn_end": {
 				if (this.turn.progress) this.turnsWithoutProgress = 0;
 				else if (this.anyEdit) this.turnsWithoutProgress++;
@@ -99,10 +125,21 @@ export class SessionState {
 			case "call_end":
 				this.calls++;
 				this.prefixTokens = e.inputTotal + e.output;
+				this.appendedChars = 0; // now inside the provider's own count
 				this.outputTotal += e.output;
 				this.lastCallEndMs = e.atMs;
 				this.costUsd += e.costUsd;
 				if (e.latencyMs != null) this.latencies.push(e.latencyMs);
+				this.failure = null;
+				this.callsOnModel++;
+				this.lastCachedInput = e.cachedInput ?? null;
+				break;
+			case "call_failed":
+				this.failure = {
+					model: e.model,
+					kind: e.kind,
+					consecutive: this.failure?.model === e.model ? this.failure.consecutive + 1 : 1,
+				};
 				break;
 			case "extra_cost":
 				this.costUsd += e.costUsd;
@@ -113,6 +150,8 @@ export class SessionState {
 				if (e.switched) {
 					this.switches++;
 					this.callsSinceSwitch = 0;
+					this.callsOnModel = 0;
+					this.lastCachedInput = null;
 					// The new model gets a fresh start: trouble counters restart after a switch.
 					this.recent = [];
 					this.turn = emptyTurn();
@@ -129,6 +168,7 @@ export class SessionState {
 		return {
 			callIndex: this.calls,
 			prefixTokens: this.prefixTokens,
+			appendedTokens: Math.ceil(this.appendedChars / 4),
 			avgOutputTokens: this.calls ? Math.round(this.outputTotal / this.calls) : 0,
 			secondsSinceLastCall: this.lastCallEndMs == null ? null : Math.max(0, (nowMs - this.lastCallEndMs) / 1000),
 			compactedSinceLastCall: this.compacted,
@@ -142,6 +182,9 @@ export class SessionState {
 			medianLatencyMs: median(this.latencies),
 			switchesSoFar: this.switches,
 			callsSinceLastSwitch: this.callsSinceSwitch,
+			callsOnCurrentModel: this.callsOnModel,
+			lastCachedInputTokens: this.lastCachedInput,
+			providerFailure: this.failure ? { ...this.failure } : null,
 		};
 	}
 

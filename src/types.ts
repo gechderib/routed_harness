@@ -44,6 +44,8 @@ export interface Signals {
 	callIndex: number;
 	/** Tokens the next call must send again (last call's whole input plus its output). */
 	prefixTokens: number;
+	/** Tokens Pi has added since the last call (tool results), estimated from their length. Not yet cached anywhere. */
+	appendedTokens?: number;
 	/** Average output tokens per call so far (used to price the next call). */
 	avgOutputTokens: number;
 	/** Seconds since the previous LLM call finished; null before the first call. */
@@ -66,6 +68,22 @@ export interface Signals {
 	medianLatencyMs: number | null;
 	switchesSoFar: number;
 	callsSinceLastSwitch: number;
+	/** Completed calls in a row on the model now in use. */
+	callsOnCurrentModel: number;
+	/** Cached input tokens the provider reported on the latest call; null before any call on this model. */
+	lastCachedInputTokens: number | null;
+	/** The provider refused the latest call(s); null once a call succeeds. */
+	providerFailure: ProviderFailure | null;
+}
+
+/** Why a provider refused a call, read from its error text. */
+export type FailureKind = "rate_limit" | "overloaded" | "rejected" | "other";
+
+export interface ProviderFailure {
+	model: string; // PoolModel.key
+	kind: FailureKind;
+	/** Failed calls in a row on this model. */
+	consecutive: number;
 }
 
 export interface EngineInput {
@@ -95,6 +113,8 @@ export interface DecisionEngine {
 /** Stay-versus-switch price of the next call, computed before any switch. */
 export interface SwitchEstimate {
 	prefixTokens: number;
+	/** Tool output added since the last call; billed at the full input price even on a warm cache. */
+	appendedTokens: number;
 	expectedOutputTokens: number;
 	cacheWarm: boolean;
 	/** Why the cache is considered warm or cold, in plain words. */
@@ -147,16 +167,36 @@ export interface TraceRecord {
 	seq: number;
 	level: "call" | "subtask";
 	reason: string;
-	engine: { name: string; usesLlm: boolean; input: Omit<EngineInput, "pool" | "taskText"> & { taskTextChars: number }; output: Advice; latencyMs: number };
-	policy: { version: string; rule: string; rulesFired: string[]; action: Action; explanation: string };
+	engine: {
+		name: string;
+		usesLlm: boolean;
+		input: Omit<EngineInput, "pool" | "taskText"> & { taskTextChars: number };
+		output: Advice;
+		latencyMs: number;
+	};
+	policy: {
+		version: string;
+		rule: string;
+		rulesFired: string[];
+		action: Action;
+		explanation: string;
+	};
 	estimate: SwitchEstimate;
 	previous: ModelChoice | null;
 	chosen: ModelChoice;
 	loses: string[];
 	/** Filled when the provider's response arrives; null if the call never completed. */
 	actual: ActualUsage | null;
+	/** Set when the provider refused the call (then `actual` stays null). */
+	error?: { kind: FailureKind; message: string };
+	/** Set when the outgoing request was repaired so the new model would accept another model's history. */
+	contextRepair?: { what: string; toolCallsMarked: number };
 	/** Sub-task only: what the child received instead of the history. */
-	subtask?: { specChars: number; specSha256: string; parentPrefixTokens: number };
-	/** Filled after the run by eval/collect.py from Harbor's verifier result. */
+	subtask?: {
+		specChars: number;
+		specSha256: string;
+		parentPrefixTokens: number;
+	};
+	/** Filled after the run by eval/collect.ts from Harbor's verifier result. */
 	outcome: "passed" | "failed" | null;
 }
