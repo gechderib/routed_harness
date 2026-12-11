@@ -3,9 +3,10 @@
  *
  * It registers the virtual model `router/auto`. Pi calls its `route()` before EVERY LLM request;
  * we answer with the physical model and effort the policy chose. Pi's own context assembly and
- * cache markers are left alone (no `context` handler). The outgoing request is touched in exactly
- * one case, src/context/repair.ts: tool calls made by another model are marked so that Gemini
- * accepts the history after a switch. The only context we assemble is a sub-task's spec.
+ * cache markers are left alone: no `context` handler and no handler that changes the outgoing
+ * request. The only context we assemble is a sub-task's spec. The only thing we ever add to the
+ * conversation is the one-line handoff note that opens a new turn before a switch onto a model
+ * that refuses another model's tool calls inside a turn (policy rule switch-waits-for-turn).
  *
  *   pi -e ./src/index.ts --model router/auto     routing on
  *   /route                                        explain the latest decisions
@@ -17,7 +18,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type ExtensionAPI, type ExtensionContext, VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { markForeignToolCalls } from "./context/repair.ts";
 import { estimateSwitch } from "./cost/estimator.ts";
 import { createEngine, ENGINE_NAMES } from "./engines/index.ts";
 import { liveNotice } from "./observe/notice.ts";
@@ -134,6 +134,17 @@ export default function routedHarness(pi: ExtensionAPI) {
 		else process.stderr.write(`${text}\n`);
 	};
 
+	// ---- context integrity ----------------------------------------------------------------------
+	// The plugin never touches the request Pi builds. A model that refuses another model's tool calls
+	// inside the current turn (Gemini) can still be switched onto at the start of a turn, so the
+	// router opens one with a single user message sent through Pi's own message API.
+	let lastTaskText = "";
+	const openTurn = (r: Router) => {
+		if (r.handoffNoteQueued) return;
+		r.handoffNoteQueued = true;
+		pi.sendUserMessage(policy.context.handoffNote, { deliverAs: "steer" });
+	};
+
 	const finishTask = (ctx: ExtensionContext, notify: boolean) => {
 		if (!router || !trace || !router.records.length) return;
 		router.flush();
@@ -161,11 +172,23 @@ export default function routedHarness(pi: ExtensionAPI) {
 					effort: (request.previous?.thinkingLevel as ModelChoice["effort"]) ?? poolByKey(prevKey).defaultEffort,
 				};
 
-			const taskText = textOf(request.messages.filter((m) => m.role === "user").at(-1)?.content);
+			// The task is the engineer's last message, not the router's own handoff note.
+			const note = policy.context.handoffNote;
+			const taskText = textOf(
+				request.messages
+					.filter((m) => m.role === "user")
+					.map((m) => textOf(m.content))
+					.filter((t) => t.trim() !== note)
+					.at(-1),
+			);
+			lastTaskText = taskText;
+			// A request whose last message is a user message opens a new turn.
+			const turnOpen = request.messages.at(-1)?.role === "user";
 			// 4 characters per token; the messages include Pi's system prompt and tool list.
 			const requestTokens = Math.ceil(JSON.stringify(request.messages).length / 4);
 			const before = r.current ? { ...r.current } : null;
-			const decision = await r.decideCall(request.reason, taskText, requestTokens);
+			const decision = await r.decideCall(request.reason, taskText, requestTokens, turnOpen);
+			if (decision.rulesFired.includes("switch-waits-for-turn")) openTurn(r);
 
 			// Seen by the engineer, never by the model: a session entry, a status line and a notice.
 			pi.appendEntry("routed-harness.decision", {
@@ -202,13 +225,17 @@ export default function routedHarness(pi: ExtensionAPI) {
 		}
 	});
 
-	pi.on("tool_result", (e, ctx) => {
+	pi.on("tool_result", async (e, ctx) => {
 		const r = ensureRouter(ctx);
 		r.event({ type: "appended", chars: textOf(e.content).length });
 		const input = e.input as { command?: unknown; path?: unknown };
 		if (e.toolName === "bash" && typeof input.command === "string") r.event({ type: "bash", command: input.command, isError: e.isError });
 		else if ((e.toolName === "edit" || e.toolName === "write") && typeof input.path === "string") r.event({ type: "edit", path: input.path, isError: e.isError });
 		else if (e.toolName === "read" && typeof input.path === "string") r.event({ type: "read", path: input.path });
+		// If what just happened will make the policy move onto a model that only accepts a switch at
+		// the start of a turn, open that turn now, before Pi builds the next request.
+		const routing = ctx.model?.provider === VIRTUAL.provider && ctx.model?.id === VIRTUAL.id;
+		if (routing && (await r.wantsNewTurn(lastTaskText))) openTurn(r);
 	});
 
 	pi.on("turn_end", (_e, ctx) => ensureRouter(ctx).event({ type: "turn_end" }));
@@ -234,15 +261,6 @@ export default function routedHarness(pi: ExtensionAPI) {
 			output: m.usage.output,
 			reportedCostUsd: m.usage.cost?.total ?? 0,
 		});
-	});
-
-	// ---- context integrity: the one request repair (see src/context/repair.ts) ------------------
-	pi.on("before_provider_request", (e, ctx) => {
-		if (!policy.context.geminiToolCallRepair) return undefined;
-		const { payload, marked } = markForeignToolCalls(e.payload);
-		if (!marked) return undefined;
-		ensureRouter(ctx).noteContextRepair("marked tool calls made by another model so Gemini accepts the history", marked);
-		return payload;
 	});
 
 	pi.on("agent_end", (_e, ctx) => finishTask(ctx, true));

@@ -19,6 +19,8 @@ export interface PolicyInput {
 	current: ModelChoice | null;
 	advice: Advice;
 	reason: RouteReason;
+	/** True when the request opens a new turn (its last message is a user message). Default true. */
+	turnOpen?: boolean;
 }
 
 export interface PolicyOutput {
@@ -211,6 +213,15 @@ export function decide(input: PolicyInput): PolicyOutput {
 				);
 			}
 		}
+	}
+
+	// switch-waits-for-turn: some models refuse another model's tool calls inside the current turn.
+	// A switch onto one of them is held back until a new turn opens (the adapter then opens one).
+	if (current && cand.model !== current.model && byKey(cand.model).needsNewTurnToSwitchIn && input.turnOpen === false) {
+		considered = cand;
+		notes.push(`held the switch to ${cand.model} for one call: it only accepts another model's tool calls from an earlier turn, so the router opens a new turn first`);
+		cand = current;
+		fired.push("switch-waits-for-turn");
 	}
 
 	// sensitive-floor: ALWAYS LAST. Raises, never lowers.

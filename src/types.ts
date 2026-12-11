@@ -18,6 +18,11 @@ export interface PoolModel {
 	maxEffort: Effort;
 	/** A backup is never chosen by an engine or a step rule: only the provider-trouble fallback uses it. */
 	backupOnly: boolean;
+	/**
+	 * This model refuses another model's tool calls inside the current turn (Gemini's signature check),
+	 * so a switch onto it is only made when a new turn has just opened.
+	 */
+	needsNewTurnToSwitchIn: boolean;
 }
 
 /** USD per million tokens, plus cache behaviour. Comes from pricing.yaml, never from the task. */
@@ -50,6 +55,8 @@ export interface Signals {
 	appendedTokens?: number;
 	/** Average output tokens per call so far (used to price the next call). */
 	avgOutputTokens: number;
+	/** Median output of the calls so far; absent in traces written before policy 1.4.0. */
+	medianOutputTokens?: number;
 	/** Seconds since the previous LLM call finished; null before the first call. */
 	secondsSinceLastCall: number | null;
 	/** True if Pi compacted the conversation since the previous call: the cache is gone. */
@@ -75,6 +82,8 @@ export interface Signals {
 	/** Cached input tokens the provider reported on the latest call; null before any call on this model. */
 	lastCachedInputTokens: number | null;
 	/** The provider refused the latest call(s); null once a call succeeds. */
+	/** Total input (cached and uncached) of the last completed call on the current model; null before one. */
+	lastInputTokens?: number | null;
 	providerFailure: ProviderFailure | null;
 	/** The most recent refused call, kept after later successes: lets the router wait before going back to a model that just refused. */
 	lastRefusal: { model: string; secondsAgo: number } | null;
@@ -121,6 +130,8 @@ export interface SwitchEstimate {
 	appendedTokens: number;
 	expectedOutputTokens: number;
 	cacheWarm: boolean;
+	/** Part of the prefix priced as a cache read (0 when cold); absent in traces written before policy 1.4.0. */
+	cachedShare?: number;
 	/** Why the cache is considered warm or cold, in plain words. */
 	cacheState: string;
 	stay: ModelChoice | null;
@@ -193,8 +204,12 @@ export interface TraceRecord {
 	actual: ActualUsage | null;
 	/** Set when the provider refused the call (then `actual` stays null). */
 	error?: { kind: FailureKind; message: string };
-	/** Set when the outgoing request was repaired so the new model would accept another model's history. */
+	/** Only in traces written before policy 1.5.0, when the plugin still marked replayed tool calls in the request. */
 	contextRepair?: { what: string; toolCallsMarked: number };
+	/** True when the request opens a new turn (its last message is a user message). Absent before policy 1.5.0. */
+	turnOpen?: boolean;
+	/** True when the router itself opened that turn with its handoff note. */
+	handoffNote?: boolean;
 	/** Sub-task only: what the child received instead of the history. */
 	subtask?: {
 		specChars: number;

@@ -72,13 +72,13 @@ describe("live notice", () => {
 	it("says one short line when the model changes, and nothing for a plain stay", () => {
 		const sw = run({ signals: signals({ failedTestRuns: 2, failedCommands: 2 }) }).decision;
 		const text = liveNotice(sw, cheap, lookup) as string;
-		expect(text).toBe("router: model changed gemini-3.8-flash → gemini-4-hydrogen (medium) · rule step-up-on-signals · /route explains");
+		expect(text).toBe("router: model changed gemini-3.1-flash-lite → gemini-4-hydrogen (medium) · rule step-up-on-signals · /route explains");
 		const stay = run({}).decision;
 		expect(liveNotice(stay, cheap, lookup)).toBeNull();
 	});
 
 	it("announces the first call", () => {
 		const { decision } = run({ current: null, signals: signals({ callIndex: 0, prefixTokens: 0, secondsSinceLastCall: null }) });
-		expect(liveNotice(decision, null, lookup)).toMatch(/^router: started on gemini-3.8-flash/);
+		expect(liveNotice(decision, null, lookup)).toMatch(/^router: started on gemini-3.1-flash-lite/);
 	});
 });

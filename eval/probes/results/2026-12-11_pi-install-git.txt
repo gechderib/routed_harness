@@ -1,0 +1,20 @@
+# pi install from the published repository, 11 December 2026 17:22 UTC
+# Container: routed-harness-sandbox (Pi 1.8.0), no repository mounted, ROUTER_HOME unset, a dummy GEMINI_API_KEY.
+# Published commit at the time: 3be2838 (policy 1.2.0, the earlier OpenRouter + Gemini pool).
+
+$ pi install git:github.com/gechderib/routed_harness
+Installed git:github.com/gechderib/routed_harness
+
+$ pi list
+User packages:
+  git:github.com/gechderib/routed_harness
+    /tmp/.pi/agent/git/github.com/gechderib/routed_harness
+
+$ pi -p --no-session --model router/auto "say ok"
+Virtual model router/auto routed to openrouter/nvidia/nemotron-3-ultra-550b-a55b:free, which has no credentials.
+
+$ head -c 300 .pi/router/loaded.jsonl
+{"ts":"2026-12-11T17:22:09.706Z","event":"plugin_loaded","session":"01a26620-65fb-7687-9559-2ff49ecdb61f","plugin":"pi-routed-harness","piVersion":"1.8.0","policyVersion":"1.2.0","engine":"heuristic","mode":"print","selectedModel":"router/auto","pool":["cheap=openrouter/nvidia/nemotron-3-ultra-550b-
+
+# Reading: the one-line install works from the public repository and the plugin loads and routes
+# (it chose the start model; the call itself was not made because the container had no real key).

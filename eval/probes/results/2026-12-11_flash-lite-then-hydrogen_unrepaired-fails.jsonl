@@ -1,0 +1,4 @@
+{"call": 1, "provider": "google", "model": "gemini-3.1-flash-lite", "effort": "medium", "input": 1363, "cacheRead": 0, "cacheWrite": 0, "output": 455, "stop": "toolUse", "error": null}
+{"call": 2, "provider": "google", "model": "gemini-3.1-flash-lite", "effort": "medium", "input": 1879, "cacheRead": 0, "cacheWrite": 0, "output": 57, "stop": "toolUse", "error": null}
+{"call": 3, "provider": "google", "model": "gemini-3.1-flash-lite", "effort": "medium", "input": 9716, "cacheRead": 0, "cacheWrite": 0, "output": 119, "stop": "toolUse", "error": null}
+{"call": 4, "provider": "google", "model": "gemini-4-hydrogen", "effort": "medium", "input": 0, "cacheRead": 0, "cacheWrite": 0, "output": 0, "stop": "error", "error": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Function call is missing a thought_signature in functionCall parts. This is requi"}

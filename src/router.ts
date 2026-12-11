@@ -66,7 +66,7 @@ export class Router {
 	 * `requestTokens` is the size Pi's request will have, estimated from its messages. It is used only
 	 * until a call has reported real counts, so the first estimate does not price an empty prefix.
 	 */
-	async decideCall(reason: RouteReason, taskText: string, requestTokens = 0): Promise<Decision> {
+	async decideCall(reason: RouteReason, taskText: string, requestTokens = 0, turnOpen = true): Promise<Decision> {
 		this.flush(); // a previous call that never reported usage
 		const { policy, prices } = this.deps;
 		const signals = this.state.snapshot(this.now());
@@ -89,6 +89,7 @@ export class Router {
 			current: previous,
 			advice,
 			reason,
+			turnOpen,
 		});
 
 		const record: TraceRecord = {
@@ -119,7 +120,10 @@ export class Router {
 			loses: decision.loses,
 			actual: null,
 			outcome: null,
+			turnOpen,
+			...(turnOpen && this.handoffNoteQueued ? { handoffNote: true } : {}),
 		};
+		if (turnOpen) this.handoffNoteQueued = false;
 		this.pending = { record, startedMs: this.now() };
 		this.current = decision.choice;
 		this.state.apply({
@@ -182,15 +186,28 @@ export class Router {
 		if (!this.pending) return;
 		this.pending.record.error = {
 			kind,
-			message: (errorMessage ?? "").slice(0, 300),
+			message: (errorMessage ?? "").slice(0, 1000),
 		};
 		this.emit(this.pending.record);
 		this.pending = null;
 	}
 
-	/** Called when the outgoing request was repaired for the model about to receive it. */
-	noteContextRepair(what: string, toolCallsMarked: number): void {
-		if (this.pending) this.pending.record.contextRepair = { what, toolCallsMarked };
+	/** True from the moment the adapter sends the handoff note until a call has seen the turn it opens. */
+	handoffNoteQueued = false;
+
+	/**
+	 * Asked after each tool result, before Pi builds the next request: would the next decision want a
+	 * model that only accepts a switch at the start of a turn? Nothing is recorded and no state moves.
+	 */
+	async wantsNewTurn(taskText: string): Promise<boolean> {
+		if (!this.current || this.handoffNoteQueued) return false;
+		const { policy, prices } = this.deps;
+		const signals = this.state.snapshot(this.now());
+		const advice = await this.engine.suggest({ signals, current: this.current, pool: policy.routable, taskText });
+		const { decision } = decide({ policy, prices, signals, current: this.current, advice, reason: "continuation", turnOpen: false });
+		const target = decision.rulesFired.includes("switch-waits-for-turn") ? true : policy.pool.find((m) => m.key === decision.choice.model);
+		// Either the policy held a switch back, or the floor forced one through regardless.
+		return target === true || (decision.choice.model !== this.current.model && !!target && target.needsNewTurnToSwitchIn);
 	}
 
 	/** Write out a decision whose call never reported usage (aborted, errored, or session ended). */

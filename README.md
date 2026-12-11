@@ -18,17 +18,18 @@ switch before making it, and writes down why.
 | Harbor | 0.28.0, agent adapter `pi`; ours is `eval/routed_pi.py` (a subclass that loads the plugin) |
 | Dataset | `swe-rebench/swe-rebench-leaderboard` at `sha256:ebe7444e313a0d8db94fa541139826eaebe2b0abcd4900c6f73e750494910dca` |
 | Node | 22.19 or newer |
-| Policy | 1.3.3 |
+| Policy | 1.5.0 |
 
 ## Models
 
 | Name | Provider | Model | List price per million tokens (input / output) |
 |---|---|---|---|
-| `cheap` | Google | `gemini-3.8-flash` | $0.75 / $3.75 |
+| `cheap` | Google | `gemini-3.1-flash-lite` | $0.25 / $1.50 |
 | `strong` | Google | `gemini-4-hydrogen` | $1.50 / $7.50 |
 | `backup` | Groq | `openai/gpt-oss-120b` | $0.33 / $0.71 |
 
-The strong model costs about 2 times the cheap one. `backup` is never chosen by an engine or a step
+The strong model costs 6 times the cheap one on input, 5 times on output and 3 times on cached
+input, which meets the brief's "at least three times" for the pool. `backup` is never chosen by an engine or a step
 rule: it only stands in when Google keeps refusing calls (rule `provider-trouble-fallback`) and
 hands back after a few calls (rule `backup-return`). Costs in this repository are computed at the
 list prices in [pricing.yaml](pricing.yaml); the Gemini key is on Google's free tier (paid-only models such as
@@ -61,13 +62,13 @@ Pi 1.8.0, loads the plugin and starts Pi with routing on.
 git clone https://github.com/gechderib/routed_harness && cd routed_harness
 cp .env.example .env            # then put your GEMINI_API_KEY and GROQ_API_KEY in it
 npm install
-npm test                        # 60 unit tests, no network
+npm test                        # 74 unit tests, no network
 scripts/sandbox.sh              # builds the container, starts Pi with routing on
 ```
 
 In Pi, type a small task, for example `build a hello-world HTTP server in Python`. You will see
 one short line whenever the router changes the model, for example
-`router: model changed gemini-3.8-flash → gemini-4-hydrogen (medium) · rule step-up-on-signals · /route explains`.
+`router: model changed gemini-3.1-flash-lite → gemini-4-hydrogen (medium) · rule step-up-on-signals · /route explains`.
 It never asks you anything: the decision happens in the background. The footer always shows the
 current `route: <model>/<effort>`. Type `/route` for the reasons and `/route receipt` for the cost.
 With `pi -p` (no screen) the same lines go to stderr.
@@ -114,7 +115,7 @@ npm run lint
 policy.yaml  pricing.yaml     the policy and the price table (the only two files a non-engineer edits)
 src/index.ts                  Pi adapter: the only file that imports Pi
 src/router.ts                 one decision: signals -> engine -> estimate -> policy -> trace
-src/signals/  src/engines/  src/cost/  src/policy/  src/context/  src/subtask/  src/observe/
+src/signals/  src/engines/  src/cost/  src/policy/  src/subtask/  src/observe/
 eval/run.sh  eval/routed_pi.py  eval/collect.ts  eval/replay.ts
 eval/probes/                  small experiments on switching and caching, with their raw results
 interim/                      the Week 1 interim: a simulated world and three failure scenarios
@@ -130,7 +131,7 @@ runs/  traces/                Harbor's output and the router's decision traces f
 - **SWE-rebench** (Nebius AI R&D) supplies the tasks.
 - The `llm-judge` engine is my own stand-in for a hosted decision model. I did not use Jev: its API
   has no free tier.
-- Google's thought-signature documentation is the source for the one request repair in
-  `src/context/repair.ts`.
+- Google's thought-signature documentation explains why a switch onto Gemini is only made at the
+  start of a turn (POLICY.md, `switch-waits-for-turn`). The plugin does not change Pi's requests.
 
 Everything else in `src/`, `eval/` and `tests/` is my own work, written with an AI coding assistant.

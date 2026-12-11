@@ -1,0 +1,30 @@
+{
+  "policyVersion": "1.4.0",
+  "calls": 5,
+  "subtasks": 0,
+  "refusedCalls": {
+    "overloaded": 2
+  },
+  "repairedRequests": 5,
+  "switches": 1,
+  "modelMix": {
+    "cheap": 2,
+    "strong": 3
+  },
+  "tokens": {
+    "uncachedInput": 9596,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "output": 367
+  },
+  "cacheHitRate": 0,
+  "listCost": {
+    "cachedInput": 0,
+    "uncachedInput": 0.010203,
+    "output": 0.002467,
+    "total": 0.012669
+  },
+  "reportedCostUsd": 0.012667,
+  "pinnedModel": "strong",
+  "estimatedPinnedCostUsd": 0.017147
+}

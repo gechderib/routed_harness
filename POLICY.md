@@ -1,4 +1,4 @@
-# Routing policy, version 1.2.0
+# Routing policy, version 1.5.0
 
 This page explains, in plain words, what the router is allowed to do. The rules themselves live in
 one file, [policy.yaml](policy.yaml). Every number on this page is a line in that file. To change
@@ -22,7 +22,7 @@ it, which is why its answer is treated as advice and the floors are applied afte
 
 | Name | Model | Tier | List price per million tokens (input / output) |
 |---|---|---|---|
-| `cheap` | Google `gemini-3.8-flash` | 1 | $0.75 / $3.75 |
+| `cheap` | Google `gemini-3.1-flash-lite` | 1 | $0.25 / $1.50 |
 | `strong` | Google `gemini-4-hydrogen` | 2 | $1.50 / $7.50 |
 | `backup` | Groq `openai/gpt-oss-120b` (`backup_only`) | 1 | $0.33 / $0.71 |
 
@@ -126,15 +126,20 @@ model. Without the wait it would return while the provider is still overloaded a
 each time. The usual
 switch limit and floor still apply.
 
-### gemini-history-repair
+### switch-waits-for-turn
 
-The one change the router makes to a request. Everywhere else Pi's request is left alone. When a
-session moves from another model onto Gemini, Gemini refuses any tool call in the history that it
-did not sign itself (HTTP 400), so a mid-task step up would lose the turn. With
-`context.gemini_tool_call_repair: true` the router marks those tool calls with the value Google
-documents for history that came from another model. It adds one field to each and changes no text
-and no order. Each repaired request is flagged in its trace record. Setting it to `false` removes
-the repair; a step up onto Gemini after tool calls will then fail.
+The router never changes the request Pi sends. That matters here: Gemini models refuse a
+conversation in which another model made tool calls during the current turn (HTTP 400), but accept
+the same tool calls once they belong to an earlier turn. A turn starts at a user message.
+
+So a switch onto a model marked `switch_in_needs_new_turn` (both Gemini models) is only made on a
+call that opens a turn. When the policy wants such a switch in the middle of a task, the router
+sends one line as a user message (`context.handoff_note`), through the same Pi feature an engineer
+uses to type a message while the agent is working. That opens a turn, and the switch happens on
+the next call. Normally the note is sent as soon as a tool result makes the switch due, so no call
+is lost. If a call arrives without it, the switch is held for that one call, the reason is written
+to the trace under this rule id, and the note is sent then. The note is visible in the conversation
+and each turn the router opened is flagged in its trace record (`handoffNote`).
 
 ### sensitive-floor (always applied last)
 
@@ -164,6 +169,8 @@ cost, cache hit rate and an estimate of what the same task would have cost pinne
 
 | Version | Date | Change |
 |---|---|---|
+| 1.5.0 | 11 Dec 2026 | Removed the request repair (`gemini-history-repair`): the plugin no longer changes any request. Added `switch-waits-for-turn` and the handoff note instead |
+| 1.4.0 | 11 Dec 2026 | Cheap model is `gemini-3.1-flash-lite`, so the strong model costs at least three times the cheap one on every token price (the brief's pool rule). No rule changed; the cost estimate now uses the cached share and median output the session has shown |
 | 1.3.3 | 11 Dec 2026 | Strong model is `gemini-4-hydrogen`: `gemini-4-argon` answers 404 and `gemini-4-carbon` answers 429 "limit: 0" on this key (free tier); prices back to $1.50 / $7.50 |
 | 1.3.2 | 11 Dec 2026 | Strong model is `gemini-4-carbon`: the API answers 404 for `gemini-4-argon` ("no longer available to new users"); same list price |
 | 1.3.1 | 11 Dec 2026 | `backup-return` waits `provider_trouble.retry_start_model_after_sec` (300) after the start model last refused a call |

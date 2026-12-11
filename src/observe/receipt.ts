@@ -9,8 +9,8 @@ export interface Receipt {
 	subtasks: number;
 	/** Calls a provider refused, by kind (rate_limit, overloaded, rejected, other). */
 	refusedCalls: Record<string, number>;
-	/** Requests whose history was repaired for Gemini after a switch. */
-	repairedRequests: number;
+	/** Turns the router opened with its handoff note so a switch could be made. */
+	handoffNotes: number;
 	switches: number;
 	/** LLM calls per model key. */
 	modelMix: Record<string, number>;
@@ -88,7 +88,7 @@ export function buildReceipt(records: TraceRecord[], policy: Policy, prices: Pri
 			if (r.error) acc[r.error.kind] = (acc[r.error.kind] ?? 0) + 1;
 			return acc;
 		}, {}),
-		repairedRequests: records.filter((r) => r.contextRepair).length,
+		handoffNotes: records.filter((r) => r.handoffNote).length,
 		switches: records.filter((r) => r.level === "call" && (r.policy.action === "switch_model" || r.policy.action === "change_effort")).length,
 		modelMix,
 		tokens,

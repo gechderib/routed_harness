@@ -18,6 +18,7 @@ const policySchema = z
 					default_effort: effort,
 					max_effort: effort,
 					backup_only: z.boolean().default(false),
+					switch_in_needs_new_turn: z.boolean().default(false),
 				})
 				.strict(),
 		),
@@ -49,7 +50,7 @@ const policySchema = z
 				min_engine_confidence: z.number().min(0).max(1),
 			})
 			.strict(),
-		context: z.object({ gemini_tool_call_repair: z.boolean() }).strict(),
+		context: z.object({ handoff_note: z.string().min(1).max(300) }).strict(),
 		provider_trouble: z
 			.object({
 				failures_before_fallback: z.number().int().min(1),
@@ -93,7 +94,7 @@ export interface Policy {
 		minCallsBetweenSwitches: number;
 		minEngineConfidence: number;
 	};
-	context: { geminiToolCallRepair: boolean };
+	context: { handoffNote: string };
 	providerTrouble: { failuresBeforeFallback: number; retryStartModelAfterSec: number };
 	subtask: { defaultModel: string; maxPerTask: number };
 }
@@ -109,6 +110,7 @@ export function parsePolicy(yamlText: string): Policy {
 			defaultEffort: m.default_effort,
 			maxEffort: m.max_effort,
 			backupOnly: m.backup_only,
+			needsNewTurnToSwitchIn: m.switch_in_needs_new_turn,
 		}))
 		.sort((a, b) => a.tier - b.tier);
 	const keys = new Set(pool.map((m) => m.key));
@@ -161,7 +163,7 @@ export function parsePolicy(yamlText: string): Policy {
 			minCallsBetweenSwitches: raw.no_switch.min_calls_between_switches,
 			minEngineConfidence: raw.no_switch.min_engine_confidence,
 		},
-		context: { geminiToolCallRepair: raw.context.gemini_tool_call_repair },
+		context: { handoffNote: raw.context.handoff_note },
 		providerTrouble: {
 			failuresBeforeFallback: raw.provider_trouble.failures_before_fallback,
 			retryStartModelAfterSec: raw.provider_trouble.retry_start_model_after_sec,

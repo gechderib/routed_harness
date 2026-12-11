@@ -53,8 +53,31 @@ describe("estimateSwitch", () => {
 	});
 
 	it("is cold below the provider's caching minimum and on the first call", () => {
-		expect(cacheStatus(signals({ prefixTokens: 500 }), frontier).warm).toBe(false);
+		expect(cacheStatus(signals({ prefixTokens: 500, lastCachedInputTokens: null }), frontier).warm).toBe(false);
 		expect(cacheStatus(signals({ secondsSinceLastCall: null }), frontier).warm).toBe(false);
+	});
+
+	it("is warm below the documented minimum once the provider has reported a cache hit", () => {
+		// Seen on 11 December: Gemini reported 533 cached tokens on a 2,674-token input, under the 4,096 I had documented.
+		const s = cacheStatus(signals({ prefixTokens: 500, lastCachedInputTokens: 200, lastInputTokens: 450 }), frontier);
+		expect(s.warm).toBe(true);
+	});
+
+	it("prices only the observed cached share of a warm prefix at the cache-read price", () => {
+		// Last call: 10,000 input tokens of which 6,000 were read from cache. Next prefix: 10,000.
+		const s = signals({ prefixTokens: 10_000, appendedTokens: 0, avgOutputTokens: 1, lastCachedInputTokens: 6_000, lastInputTokens: 10_000 });
+		const e = estimateSwitch(s, on("frontier"), on("frontier"), table);
+		expect(e.cacheWarm).toBe(true);
+		expect(e.cachedShare).toBe(0.6);
+		expect(e.stayUsd as number).toBeCloseTo((6_000 * 0.5 + 4_000 * 10 + 1 * 50) / 1e6, 6);
+		// With no observation yet, the whole prefix is assumed cached (the documented behaviour).
+		const assumed = estimateSwitch(signals({ prefixTokens: 10_000, appendedTokens: 0, avgOutputTokens: 1, lastCachedInputTokens: null }), on("frontier"), on("frontier"), table);
+		expect(assumed.stayUsd as number).toBeCloseTo((10_000 * 0.5 + 1 * 50) / 1e6, 6);
+	});
+
+	it("expects the median output, so one long answer does not move the estimate", () => {
+		const e = estimateSwitch(signals({ avgOutputTokens: 500, medianOutputTokens: 40 }), on("frontier"), on("frontier"), table);
+		expect(e.expectedOutputTokens).toBe(40);
 	});
 
 	it("prices an effort change as a cache rebuild when the provider ties cache to effort", () => {

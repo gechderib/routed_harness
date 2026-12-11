@@ -54,6 +54,8 @@ export class SessionState {
 	private prefixTokens = 0;
 	private appendedChars = 0;
 	private outputTotal = 0;
+	private outputs: number[] = [];
+	private lastInput: number | null = null;
 	private lastCallEndMs: number | null = null;
 	private compacted = false;
 	private turn: TurnTally = emptyTurn();
@@ -128,6 +130,8 @@ export class SessionState {
 				this.prefixTokens = e.inputTotal + e.output;
 				this.appendedChars = 0; // now inside the provider's own count
 				this.outputTotal += e.output;
+				this.outputs.push(e.output);
+				this.lastInput = e.inputTotal;
 				this.lastCallEndMs = e.atMs;
 				this.costUsd += e.costUsd;
 				if (e.latencyMs != null) this.latencies.push(e.latencyMs);
@@ -154,6 +158,7 @@ export class SessionState {
 					this.callsSinceSwitch = 0;
 					this.callsOnModel = 0;
 					this.lastCachedInput = null;
+					this.lastInput = null;
 					// The new model gets a fresh start: trouble counters restart after a switch.
 					this.recent = [];
 					this.turn = emptyTurn();
@@ -172,6 +177,8 @@ export class SessionState {
 			prefixTokens: this.prefixTokens,
 			appendedTokens: Math.ceil(this.appendedChars / 4),
 			avgOutputTokens: this.calls ? Math.round(this.outputTotal / this.calls) : 0,
+			medianOutputTokens: median(this.outputs) ?? 0,
+			lastInputTokens: this.lastInput,
 			secondsSinceLastCall: this.lastCallEndMs == null ? null : Math.max(0, (nowMs - this.lastCallEndMs) / 1000),
 			compactedSinceLastCall: this.compacted,
 			failedCommands: sum((t) => t.failedCommands),

@@ -43,6 +43,7 @@ for (const file of files) {
 			current: r.previous,
 			advice: r.engine.output,
 			reason: r.reason as RouteReason,
+			turnOpen: r.turnOpen,
 		});
 		checked++;
 		const ok = decision.choice.model === r.chosen.model && decision.choice.effort === r.chosen.effort && decision.rule === r.policy.rule;

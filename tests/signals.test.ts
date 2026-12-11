@@ -127,3 +127,23 @@ describe("heuristic engine", () => {
 		expect(down.confidence).toBeGreaterThanOrEqual(0.8);
 	});
 });
+
+describe("what the estimator learns from reported usage", () => {
+	it("keeps the last call's input and cached tokens and the median output; a switch forgets the cache observation", () => {
+		const st = new SessionState();
+		for (const [inputTotal, cachedInput, output] of [
+			[2000, 0, 40],
+			[5000, 2000, 2000],
+			[7000, 4900, 60],
+		])
+			st.apply({ type: "call_end", atMs: 1000, inputTotal, cachedInput, output, costUsd: 0, latencyMs: 10 });
+		const s = st.snapshot(2000);
+		expect(s.lastInputTokens).toBe(7000);
+		expect(s.lastCachedInputTokens).toBe(4900);
+		expect(s.medianOutputTokens).toBe(60); // the 2,000-token answer does not move it
+		expect(s.avgOutputTokens).toBe(700);
+		st.apply({ type: "decision", atMs: 2000, switched: true });
+		expect(st.snapshot(2000).lastInputTokens).toBeNull();
+		expect(st.snapshot(2000).lastCachedInputTokens).toBeNull();
+	});
+});

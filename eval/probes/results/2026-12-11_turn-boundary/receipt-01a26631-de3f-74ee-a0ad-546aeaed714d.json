@@ -1,0 +1,28 @@
+{
+  "policyVersion": "1.5.0",
+  "calls": 6,
+  "subtasks": 0,
+  "refusedCalls": {},
+  "handoffNotes": 1,
+  "switches": 1,
+  "modelMix": {
+    "cheap": 2,
+    "strong": 4
+  },
+  "tokens": {
+    "uncachedInput": 12525,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "output": 524
+  },
+  "cacheHitRate": 0,
+  "listCost": {
+    "cachedInput": 0,
+    "uncachedInput": 0.014588,
+    "output": 0.003642,
+    "total": 0.018231
+  },
+  "reportedCostUsd": 0.01823,
+  "pinnedModel": "strong",
+  "estimatedPinnedCostUsd": 0.022717
+}

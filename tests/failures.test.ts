@@ -126,7 +126,6 @@ describe("router: a refused call", () => {
 		const d = await router.decideCall("retry", "task");
 		expect(d.rule).toBe("provider-trouble-fallback");
 		expect(d.choice.model).toBe("backup");
-		router.noteContextRepair("x", 0);
 		router.recordUsage({
 			provider: "groq",
 			model: "openai/gpt-oss-120b",
