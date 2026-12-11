@@ -1,14 +1,14 @@
 # Copperline routing policy. This one file decides what the router may do.
 # The decision engine only gives advice; every rule below is applied AFTER that advice.
 # POLICY.md explains each rule in plain words. Change the version when you change a rule.
-version: "1.2.0"
+version: "1.3.3"
 
 # --- Which models are allowed -------------------------------------------------
 # tier 1 is the cheapest. A higher tier is a stronger, dearer model.
 models:
   cheap:
-    provider: openrouter
-    id: nvidia/nemotron-3-ultra-550b-a55b:free
+    provider: google
+    id: gemini-3.8-flash
     tier: 1
     default_effort: medium
     max_effort: high
@@ -18,6 +18,15 @@ models:
     tier: 2
     default_effort: medium
     max_effort: high
+  # Backup on another provider. Engines and step rules never pick it; the provider-trouble
+  # fallback does, when Google keeps refusing calls. Tier 1, so it never covers sensitive work.
+  backup:
+    provider: groq
+    id: openai/gpt-oss-120b
+    tier: 1
+    default_effort: medium
+    max_effort: high
+    backup_only: true
 
 # The model Pi returns to when routing is switched off (/route off). Also configuration A.
 pinned_model: strong
@@ -74,6 +83,8 @@ no_switch:
 # router keeps retrying the same model.
 provider_trouble:
   failures_before_fallback: 2
+  # After a fallback, the start model is not tried again until it last refused a call this long ago.
+  retry_start_model_after_sec: 300
 
 # --- The one change the router makes to a request -------------------------------
 # Everywhere except a sub-task's spec the router leaves Pi's request alone. The single exception:

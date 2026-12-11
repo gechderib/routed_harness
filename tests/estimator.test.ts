@@ -91,6 +91,18 @@ describe("costing reported usage", () => {
 		const expected = (10_000 * 12.5 + 100 * 50 + 10_000 * 0.5 + 2000 * 12.5 + 100 * 50) / 1e6;
 		expect(usd).toBeCloseTo(expected, 6);
 	});
+
+	it("pinned estimate: a prefix under the provider's minimum gets no cache discount", () => {
+		const usd = estimatePinnedCost(
+			[
+				{ inputTotal: 900, output: 100 },
+				{ inputTotal: 1000, output: 100 },
+			],
+			frontier, // minimum 1024 tokens
+		);
+		const expected = (900 * 10 + 100 * 50 + 1000 * 10 + 100 * 50) / 1e6; // plain input price: nothing is cached, so no write premium either
+		expect(usd).toBeCloseTo(expected, 6);
+	});
 });
 
 describe("observed cache beats assumed cache", () => {
@@ -115,8 +127,8 @@ describe("tool output added since the last call", () => {
 		const base = estimateSwitch(signals({ appendedTokens: 0 }), cur, cur, prices);
 		const withTool = estimateSwitch(signals({ appendedTokens: 10_000 }), cur, cur, prices);
 		expect(base.cacheWarm).toBe(true);
-		// 10,000 tokens x $1.50 per million = $0.015 more.
-		expect(withTool.stayUsd as number).toBeCloseTo((base.stayUsd as number) + 0.015, 6);
+		// 10,000 tokens at the full input price (not the cache-read price) more.
+		expect(withTool.stayUsd as number).toBeCloseTo((base.stayUsd as number) + (10_000 * prices.strong.input) / 1e6, 6);
 		expect(withTool.appendedTokens).toBe(10_000);
 	});
 

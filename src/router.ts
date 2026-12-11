@@ -77,7 +77,7 @@ export class Router {
 		const advice = await this.engine.suggest({
 			signals,
 			current: previous,
-			pool: policy.pool,
+			pool: policy.routable,
 			taskText,
 		});
 		const engineLatencyMs = this.now() - t0;
@@ -178,7 +178,7 @@ export class Router {
 	recordFailure(errorMessage: string | undefined): void {
 		const key = this.pending?.record.chosen.model ?? this.current?.model;
 		const kind = classifyFailure(errorMessage);
-		if (key) this.state.apply({ type: "call_failed", model: key, kind });
+		if (key) this.state.apply({ type: "call_failed", model: key, kind, atMs: this.now() });
 		if (!this.pending) return;
 		this.pending.record.error = {
 			kind,

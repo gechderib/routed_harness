@@ -20,6 +20,7 @@ import { Type } from "typebox";
 import { markForeignToolCalls } from "./context/repair.ts";
 import { estimateSwitch } from "./cost/estimator.ts";
 import { createEngine, ENGINE_NAMES } from "./engines/index.ts";
+import { liveNotice } from "./observe/notice.ts";
 import { buildReceipt, explainRecent, formatReceipt } from "./observe/receipt.ts";
 import { TraceWriter } from "./observe/trace.ts";
 import { floorTier } from "./policy/decide.ts";
@@ -88,7 +89,7 @@ export default function routedHarness(pi: ExtensionAPI) {
 	/** The hosted judge: one prompt to the cheapest allowed model. Used only by the llm-judge engine. */
 	const complete = async (prompt: string, signal?: AbortSignal): Promise<string> => {
 		if (!ctxNow) throw new Error("no session");
-		const model = physical(ctxNow, policy.pool[0].key);
+		const model = physical(ctxNow, policy.routable[0].key);
 		const reply = await ctxNow.modelRegistry
 			.streamSimple(
 				model,
@@ -127,6 +128,12 @@ export default function routedHarness(pi: ExtensionAPI) {
 		return router;
 	};
 
+	/** Shows a line to the engineer: in Pi's UI when there is one, otherwise on stderr (e.g. `pi -p`). */
+	const announce = (ctx: ExtensionContext, text: string, level: "info" | "warning" = "info") => {
+		if (ctx.hasUI) ctx.ui.notify(text, level);
+		else process.stderr.write(`${text}\n`);
+	};
+
 	const finishTask = (ctx: ExtensionContext, notify: boolean) => {
 		if (!router || !trace || !router.records.length) return;
 		router.flush();
@@ -157,6 +164,7 @@ export default function routedHarness(pi: ExtensionAPI) {
 			const taskText = textOf(request.messages.filter((m) => m.role === "user").at(-1)?.content);
 			// 4 characters per token; the messages include Pi's system prompt and tool list.
 			const requestTokens = Math.ceil(JSON.stringify(request.messages).length / 4);
+			const before = r.current ? { ...r.current } : null;
 			const decision = await r.decideCall(request.reason, taskText, requestTokens);
 
 			// Seen by the engineer, never by the model: a session entry, a status line and a notice.
@@ -167,8 +175,12 @@ export default function routedHarness(pi: ExtensionAPI) {
 				effort: decision.choice.effort,
 			});
 			ctx.ui.setStatus("route", `route: ${decision.choice.model}/${decision.choice.effort}`);
-			if (decision.action !== "stay" || !["stay", "retry-stays", "direct-stays"].includes(decision.rule)) {
-				ctx.ui.notify(`router: ${decision.explanation}`, decision.action === "stay" ? "info" : "warning");
+			// A model change is shown as one short line, never as a question: the router decides in the background.
+			const live = liveNotice(decision, before, poolByKey);
+			if (live) announce(ctx, live);
+			// Plain stays stay quiet (the footer and /route have them). A rule that stopped something is worth a line.
+			else if (["cost-ceiling", "switch-limit", "sensitive-floor", "latency-target"].includes(decision.rule)) {
+				announce(ctx, `router: ${decision.explanation}`, "warning");
 			}
 			return {
 				model: physical(ctx, decision.choice.model),
@@ -315,7 +327,7 @@ export default function routedHarness(pi: ExtensionAPI) {
 			const floor = floorTier(policy, parent);
 			const rulesFired = ["subtask-default"];
 			if (model.tier < floor) {
-				model = policy.pool.find((m) => m.tier >= floor) ?? policy.pool[policy.pool.length - 1];
+				model = policy.routable.find((m) => m.tier >= floor) ?? policy.routable[policy.routable.length - 1];
 				rulesFired.push("sensitive-floor");
 			}
 			const chosen: ModelChoice = {

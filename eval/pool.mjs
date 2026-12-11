@@ -5,5 +5,8 @@ import { parse } from "yaml";
 
 const policy = parse(readFileSync(new URL("../policy.yaml", import.meta.url), "utf8"));
 const name = (m) => `${m.provider}/${m.id}`;
-const cheapest = Object.values(policy.models).sort((a, b) => a.tier - b.tier)[0];
+// A backup_only model is a stand-in for provider trouble, never "the cheapest model".
+const cheapest = Object.values(policy.models)
+	.filter((m) => !m.backup_only)
+	.sort((a, b) => a.tier - b.tier)[0];
 console.log(`${name(policy.models[policy.pinned_model])} ${name(cheapest)}`);

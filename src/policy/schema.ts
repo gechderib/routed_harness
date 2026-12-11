@@ -17,6 +17,7 @@ const policySchema = z
 					tier: z.number().int().min(1),
 					default_effort: effort,
 					max_effort: effort,
+					backup_only: z.boolean().default(false),
 				})
 				.strict(),
 		),
@@ -49,7 +50,12 @@ const policySchema = z
 			})
 			.strict(),
 		context: z.object({ gemini_tool_call_repair: z.boolean() }).strict(),
-		provider_trouble: z.object({ failures_before_fallback: z.number().int().min(1) }).strict(),
+		provider_trouble: z
+			.object({
+				failures_before_fallback: z.number().int().min(1),
+				retry_start_model_after_sec: z.number().int().min(0).default(300),
+			})
+			.strict(),
 		subtask: z
 			.object({
 				default_model: z.string(),
@@ -61,7 +67,10 @@ const policySchema = z
 
 export interface Policy {
 	version: string;
+	/** Every allowed model, cheapest tier first, backups included. */
 	pool: PoolModel[];
+	/** The pool without backups: what engines and the step rules choose from. */
+	routable: PoolModel[];
 	pinnedModel: string;
 	startModel: string;
 	costCeilingUsd: number;
@@ -85,7 +94,7 @@ export interface Policy {
 		minEngineConfidence: number;
 	};
 	context: { geminiToolCallRepair: boolean };
-	providerTrouble: { failuresBeforeFallback: number };
+	providerTrouble: { failuresBeforeFallback: number; retryStartModelAfterSec: number };
 	subtask: { defaultModel: string; maxPerTask: number };
 }
 
@@ -99,6 +108,7 @@ export function parsePolicy(yamlText: string): Policy {
 			tier: m.tier,
 			defaultEffort: m.default_effort,
 			maxEffort: m.max_effort,
+			backupOnly: m.backup_only,
 		}))
 		.sort((a, b) => a.tier - b.tier);
 	const keys = new Set(pool.map((m) => m.key));
@@ -109,13 +119,23 @@ export function parsePolicy(yamlText: string): Policy {
 	] as const) {
 		if (!keys.has(key)) throw new Error(`policy.yaml: ${field} "${key}" is not one of the allowed models`);
 	}
-	const topTier = Math.max(...pool.map((m) => m.tier));
+	const routable = pool.filter((m) => !m.backupOnly);
+	if (!routable.length) throw new Error("policy.yaml: every model is backup_only");
+	for (const [field, key] of [
+		["pinned_model", raw.pinned_model],
+		["start_model", raw.start_model],
+		["subtask.default_model", raw.subtask.default_model],
+	] as const) {
+		if (!routable.some((m) => m.key === key)) throw new Error(`policy.yaml: ${field} "${key}" must not be a backup_only model`);
+	}
+	const topTier = Math.max(...routable.map((m) => m.tier));
 	for (const s of raw.sensitive_paths) {
 		if (s.min_tier > topTier) throw new Error(`policy.yaml: floor for ${s.path} asks for tier ${s.min_tier} but the highest allowed tier is ${topTier}`);
 	}
 	return {
 		version: raw.version,
 		pool,
+		routable,
 		pinnedModel: raw.pinned_model,
 		startModel: raw.start_model,
 		costCeilingUsd: raw.cost_ceiling_usd_per_task,
@@ -144,6 +164,7 @@ export function parsePolicy(yamlText: string): Policy {
 		context: { geminiToolCallRepair: raw.context.gemini_tool_call_repair },
 		providerTrouble: {
 			failuresBeforeFallback: raw.provider_trouble.failures_before_fallback,
+			retryStartModelAfterSec: raw.provider_trouble.retry_start_model_after_sec,
 		},
 		subtask: {
 			defaultModel: raw.subtask.default_model,

@@ -11,8 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 config="${1:?usage: eval/run.sh A|B|best <tasks-file> [extra harbor flags]}"; tasks="${2:?tasks file}"; shift 2
 set -a; . ./.env; set +a
-# The .env file calls the key OPEN_ROUTER_API_KEY; Pi expects OPENROUTER_API_KEY.
-export OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-${OPEN_ROUTER_API_KEY:-}}"
+: "${GEMINI_API_KEY:?GEMINI_API_KEY is missing from .env}" "${GROQ_API_KEY:?GROQ_API_KEY is missing from .env}"
 
 PI_VERSION=1.8.0
 DATASET="${DATASET:-swe-rebench/swe-rebench-leaderboard}"
@@ -41,6 +40,6 @@ esac
 # Harbor writes the keys into the job's config files as ${NAME} placeholders, not values
 # (checked on a smoke run), so runs/ can be committed.
 PYTHONPATH="$PWD" harbor run -d "$DATASET" "${agent[@]}" --ak version="$PI_VERSION" \
-  --ae OPENROUTER_API_KEY="$OPENROUTER_API_KEY" --ae GEMINI_API_KEY="$GEMINI_API_KEY" \
+  --ae GEMINI_API_KEY="$GEMINI_API_KEY" --ae GROQ_API_KEY="$GROQ_API_KEY" \
   --environment-build-timeout-multiplier "${BUILD_TIMEOUT_MULTIPLIER:-4}" \
   "${include[@]}" -n "${CONCURRENCY:-1}" -o "${RUNS_DIR:-runs}" --job-name "${JOB_NAME:-$config}" "$@"

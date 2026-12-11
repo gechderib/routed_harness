@@ -1,5 +1,6 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+	"files": { "includes": ["**", "!eval/probes/results"] },
 	"formatter": { "indentStyle": "tab", "lineWidth": 180 },
 	"linter": { "enabled": true, "rules": { "preset": "recommended" } }
 }

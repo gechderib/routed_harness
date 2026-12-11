@@ -30,7 +30,7 @@ export type SessionEvent =
 			latencyMs: number | null;
 	  }
 	/** The provider refused the call: no tokens, no cache change. */
-	| { type: "call_failed"; model: string; kind: FailureKind }
+	| { type: "call_failed"; model: string; kind: FailureKind; atMs: number }
 	| { type: "decision"; atMs: number; switched: boolean }
 	/** Spend outside the main conversation (a sub-task): counts toward the task's cost ceiling only. */
 	| { type: "extra_cost"; costUsd: number };
@@ -70,6 +70,7 @@ export class SessionState {
 	private callsOnModel = 0;
 	private lastCachedInput: number | null = null;
 	private failure: ProviderFailure | null = null;
+	private lastRefusal: { model: string; atMs: number } | null = null;
 
 	constructor(private readonly sensitivePatterns: string[] = []) {}
 
@@ -135,6 +136,7 @@ export class SessionState {
 				this.lastCachedInput = e.cachedInput ?? null;
 				break;
 			case "call_failed":
+				this.lastRefusal = { model: e.model, atMs: e.atMs };
 				this.failure = {
 					model: e.model,
 					kind: e.kind,
@@ -185,6 +187,7 @@ export class SessionState {
 			callsOnCurrentModel: this.callsOnModel,
 			lastCachedInputTokens: this.lastCachedInput,
 			providerFailure: this.failure ? { ...this.failure } : null,
+			lastRefusal: this.lastRefusal ? { model: this.lastRefusal.model, secondsAgo: Math.max(0, (nowMs - this.lastRefusal.atMs) / 1000) } : null,
 		};
 	}
 

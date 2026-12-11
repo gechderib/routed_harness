@@ -132,7 +132,8 @@ export function costOfUsage(
 
 /**
  * ESTIMATE of what the same calls would have cost pinned to one model with an unbroken cache:
- * each call re-reads the previous call's whole input from cache and pays full input for the rest.
+ * each call re-reads the previous call's whole input from cache (only when that input reaches the
+ * provider's minimum cacheable size) and pays full input for the rest.
  * The first call writes its prefix. Output tokens are assumed unchanged, which a different model
  * would not reproduce exactly. This is a label-as-estimate figure, never a measured one.
  */
@@ -140,7 +141,8 @@ export function estimatePinnedCost(calls: { inputTotal: number; output: number }
 	let total = 0;
 	let previousInput = 0;
 	for (const c of calls) {
-		const cached = Math.min(previousInput, c.inputTotal);
+		// A prefix shorter than the provider's minimum is never cached, however warm.
+		const cached = previousInput >= p.minCacheableTokens ? Math.min(previousInput, c.inputTotal) : 0;
 		const fresh = c.inputTotal - cached;
 		total += usd(cached, p.cacheRead) + usd(fresh, coldPrefixRate(c.inputTotal, p)) + usd(c.output, p.output);
 		previousInput = c.inputTotal;

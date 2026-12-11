@@ -16,6 +16,8 @@ export interface PoolModel {
 	tier: number;
 	defaultEffort: Effort;
 	maxEffort: Effort;
+	/** A backup is never chosen by an engine or a step rule: only the provider-trouble fallback uses it. */
+	backupOnly: boolean;
 }
 
 /** USD per million tokens, plus cache behaviour. Comes from pricing.yaml, never from the task. */
@@ -74,6 +76,8 @@ export interface Signals {
 	lastCachedInputTokens: number | null;
 	/** The provider refused the latest call(s); null once a call succeeds. */
 	providerFailure: ProviderFailure | null;
+	/** The most recent refused call, kept after later successes: lets the router wait before going back to a model that just refused. */
+	lastRefusal: { model: string; secondsAgo: number } | null;
 }
 
 /** Why a provider refused a call, read from its error text. */

@@ -18,23 +18,27 @@ switch before making it, and writes down why.
 | Harbor | 0.28.0, agent adapter `pi`; ours is `eval/routed_pi.py` (a subclass that loads the plugin) |
 | Dataset | `swe-rebench/swe-rebench-leaderboard` at `sha256:ebe7444e313a0d8db94fa541139826eaebe2b0abcd4900c6f73e750494910dca` |
 | Node | 22.19 or newer |
-| Policy | 1.2.0 |
+| Policy | 1.3.3 |
 
 ## Models
 
 | Name | Provider | Model | List price per million tokens (input / output) |
 |---|---|---|---|
-| `cheap` | OpenRouter | `nvidia/nemotron-3-ultra-550b-a55b:free` | $0.25 / $2.00 |
+| `cheap` | Google | `gemini-3.8-flash` | $0.75 / $3.75 |
 | `strong` | Google | `gemini-4-hydrogen` | $1.50 / $7.50 |
+| `backup` | Groq | `openai/gpt-oss-120b` | $0.33 / $0.71 |
 
-Two providers; the strong model's list price is 6 times the cheap one's on input. Both are used on
-free tiers. Nothing was billed: every cost in this repository is computed at the list prices in
-[pricing.yaml](pricing.yaml).
+The strong model costs about 2 times the cheap one. `backup` is never chosen by an engine or a step
+rule: it only stands in when Google keeps refusing calls (rule `provider-trouble-fallback`) and
+hands back after a few calls (rule `backup-return`). Costs in this repository are computed at the
+list prices in [pricing.yaml](pricing.yaml); the Gemini key is on Google's free tier (paid-only models such as
+`gemini-4-carbon` answer 429 with "limit: 0"), so Gemini calls are rate limited, not billed. Groq runs
+on its free tier.
 
 ## Install
 
 Pi has no permission prompts, so run it in a container. Keys go in `.env` (see `.env.example`):
-`OPEN_ROUTER_API_KEY` and `GEMINI_API_KEY`.
+`GEMINI_API_KEY` and `GROQ_API_KEY`.
 
 One command installs the plugin into Pi 1.8.0:
 
@@ -50,6 +54,23 @@ pi --model router/auto
 
 To try it without installing anything on your machine, `scripts/sandbox.sh` builds a container with
 Pi 1.8.0, loads the plugin and starts Pi with routing on.
+
+## Quick start (a new developer, from nothing)
+
+```bash
+git clone https://github.com/gechderib/routed_harness && cd routed_harness
+cp .env.example .env            # then put your GEMINI_API_KEY and GROQ_API_KEY in it
+npm install
+npm test                        # 60 unit tests, no network
+scripts/sandbox.sh              # builds the container, starts Pi with routing on
+```
+
+In Pi, type a small task, for example `build a hello-world HTTP server in Python`. You will see
+one short line whenever the router changes the model, for example
+`router: model changed gemini-3.8-flash → gemini-4-hydrogen (medium) · rule step-up-on-signals · /route explains`.
+It never asks you anything: the decision happens in the background. The footer always shows the
+current `route: <model>/<effort>`. Type `/route` for the reasons and `/route receipt` for the cost.
+With `pi -p` (no screen) the same lines go to stderr.
 
 ## Use
 

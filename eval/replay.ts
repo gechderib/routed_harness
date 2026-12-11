@@ -24,7 +24,7 @@ if (!files.length) {
 	process.exit(2);
 }
 
-const OLDER_TRACE_DEFAULTS = { providerFailure: null, callsOnCurrentModel: 0, lastCachedInputTokens: null };
+const OLDER_TRACE_DEFAULTS = { providerFailure: null, lastRefusal: null, callsOnCurrentModel: 0, lastCachedInputTokens: null };
 
 let checked = 0;
 let same = 0;

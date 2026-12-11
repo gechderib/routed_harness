@@ -24,6 +24,7 @@ export const signals = (over: Partial<Signals> = {}): Signals => ({
 	callsOnCurrentModel: 5,
 	lastCachedInputTokens: 25_000,
 	providerFailure: null,
+	lastRefusal: null,
 	...over,
 });
 

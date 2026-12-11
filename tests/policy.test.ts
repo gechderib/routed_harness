@@ -116,7 +116,10 @@ describe("policy", () => {
 	});
 
 	it("refuses a step-down on a warm cache that does not pay back", () => {
+		// With these prices a step down pays back within ~3 calls, so ask for payback within 1 call.
+		const strict = { ...policy, stepDown: { ...policy.stepDown, paybackWithinCalls: 1 } };
 		const { decision, estimate } = run({
+			policy: strict,
 			current: strong,
 			advice: advice("cheap", 0.9),
 			signals: signals({ cleanTurns: 5, prefixTokens: 60_000 }),

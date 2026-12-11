@@ -22,12 +22,14 @@ it, which is why its answer is treated as advice and the floors are applied afte
 
 | Name | Model | Tier | List price per million tokens (input / output) |
 |---|---|---|---|
-| `cheap` | OpenRouter `nvidia/nemotron-3-ultra-550b-a55b:free` | 1 | $0.25 / $2.00 |
+| `cheap` | Google `gemini-3.8-flash` | 1 | $0.75 / $3.75 |
 | `strong` | Google `gemini-4-hydrogen` | 2 | $1.50 / $7.50 |
+| `backup` | Groq `openai/gpt-oss-120b` (`backup_only`) | 1 | $0.33 / $0.71 |
 
 A higher tier is a stronger and dearer model. Prices and each provider's cache behaviour are in
-[pricing.yaml](pricing.yaml). Both models are used on free tiers, so nothing is actually billed;
-every dollar figure in this repository is computed at these list prices.
+[pricing.yaml](pricing.yaml). Every dollar figure in this repository is computed at these list
+prices. A `backup_only` model is never offered to an engine and never chosen by a step rule; only
+`provider-trouble-fallback` moves onto it and `backup-return` moves off it.
 
 A new task starts on `cheap`. With routing switched off (`/route off`), Pi is pinned to `strong`.
 
@@ -110,9 +112,19 @@ does not change.
 
 A provider can refuse a call because it is receiving too many requests (429) or is overloaded
 (503). After 2 refusals in a row on the same model (`provider_trouble.failures_before_fallback`),
-the retry goes to the other allowed model instead of waiting. This rule obeys the floor, the switch
-limit and the cost ceiling. If a floor leaves no other model, the router keeps retrying the same
-one.
+the retry goes to another allowed model instead of waiting, preferring one on a different provider
+(if Google is in trouble, the other Google model probably is too), so with the current pool it
+lands on `backup`. This rule obeys the floor, the switch limit and the cost ceiling. If a floor
+leaves no other model, the router keeps retrying the same one.
+
+### backup-return
+
+A `backup_only` model only covers for a failing provider. After it has answered
+`no_switch.min_calls_between_switches` calls, and the start model last refused a call at least
+`provider_trouble.retry_start_model_after_sec` (300) seconds ago, the router goes back to the start
+model. Without the wait it would return while the provider is still overloaded and lose two calls
+each time. The usual
+switch limit and floor still apply.
 
 ### gemini-history-repair
 
@@ -152,6 +164,10 @@ cost, cache hit rate and an estimate of what the same task would have cost pinne
 
 | Version | Date | Change |
 |---|---|---|
+| 1.3.3 | 11 Dec 2026 | Strong model is `gemini-4-hydrogen`: `gemini-4-argon` answers 404 and `gemini-4-carbon` answers 429 "limit: 0" on this key (free tier); prices back to $1.50 / $7.50 |
+| 1.3.2 | 11 Dec 2026 | Strong model is `gemini-4-carbon`: the API answers 404 for `gemini-4-argon` ("no longer available to new users"); same list price |
+| 1.3.1 | 11 Dec 2026 | `backup-return` waits `provider_trouble.retry_start_model_after_sec` (300) after the start model last refused a call |
+| 1.3.0 | 11 Dec 2026 | New models (Gemini 3.8 Flash, Gemini 4 Argon, Groq GPT-OSS 120B as `backup_only`); added `backup-return`; the fallback prefers another provider |
 | 1.2.0 | 10 Dec 2026 | Made the Gemini request repair a visible setting (`gemini-history-repair`) |
 | 1.1.0 | 9 Dec 2026 | Added `provider-trouble-fallback` |
 | 1.0.0 | 8 Dec 2026 | First version |

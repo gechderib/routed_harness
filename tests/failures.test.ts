@@ -41,12 +41,12 @@ describe("policy rule provider-trouble-fallback", () => {
 		expect(d.rule).toBe("retry-stays");
 	});
 
-	it("repeated refusals send the retry to the other allowed model", () => {
+	it("repeated refusals send the retry to a model on another provider", () => {
 		const d = run({
 			providerFailure: { model: "strong", kind: "rate_limit", consecutive: 2 },
 		});
 		expect(d.action).toBe("switch_model");
-		expect(d.choice.model).toBe("cheap");
+		expect(d.choice.model).toBe("backup"); // groq, not the other google model: the same provider is probably in trouble too
 		expect(d.rule).toBe("provider-trouble-fallback");
 		expect(d.explanation).toMatch(/refused 2 times in a row \(too many requests\)/);
 	});
@@ -125,11 +125,11 @@ describe("router: a refused call", () => {
 
 		const d = await router.decideCall("retry", "task");
 		expect(d.rule).toBe("provider-trouble-fallback");
-		expect(d.choice.model).toBe("cheap");
+		expect(d.choice.model).toBe("backup");
 		router.noteContextRepair("x", 0);
 		router.recordUsage({
-			provider: "openrouter",
-			model: "nemotron",
+			provider: "groq",
+			model: "openai/gpt-oss-120b",
 			effort: "medium",
 			input: 9300,
 			cacheRead: 0,

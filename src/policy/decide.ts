@@ -45,7 +45,8 @@ export function floorTier(policy: Policy, s: Signals): number {
 
 export function decide(input: PolicyInput): PolicyOutput {
 	const { policy, prices, signals, current, advice, reason } = input;
-	const pool = policy.pool;
+	const pool = policy.pool; // every allowed model: used to look one up by key
+	const routable = policy.routable; // what advice and the step rules may choose from
 	const byKey = (key: string): PoolModel => {
 		const m = pool.find((p) => p.key === key);
 		if (!m) throw new Error(`Model "${key}" is not in the policy's allowed models`);
@@ -53,7 +54,7 @@ export function decide(input: PolicyInput): PolicyOutput {
 	};
 	const tier = (c: ModelChoice) => byKey(c.model).tier;
 	const rank = (c: ModelChoice) => tier(c) * 100 + effortIdx(c.effort);
-	const cheapestAtOrAbove = (t: number): PoolModel => pool.find((m) => m.tier >= t) ?? pool[pool.length - 1];
+	const cheapestAtOrAbove = (t: number): PoolModel => routable.find((m) => m.tier >= t) ?? routable[routable.length - 1];
 	const atDefault = (m: PoolModel): ModelChoice => ({
 		model: m.key,
 		effort: m.defaultEffort,
@@ -64,7 +65,7 @@ export function decide(input: PolicyInput): PolicyOutput {
 	let considered: ModelChoice | null = null;
 
 	// allowed-models: advice naming a model outside the pool is discarded; effort is clamped.
-	const adviceModel = pool.find((m) => m.key === advice.model);
+	const adviceModel = routable.find((m) => m.key === advice.model);
 	const adv: ModelChoice | null = adviceModel
 		? {
 				model: adviceModel.key,
@@ -95,7 +96,10 @@ export function decide(input: PolicyInput): PolicyOutput {
 		if (reason === "retry" && f && f.model === current.model && isTransient(f.kind) && f.consecutive >= policy.providerTrouble.failuresBeforeFallback) {
 			const why = `${current.model} was refused ${f.consecutive} times in a row (${f.kind === "rate_limit" ? "too many requests" : "provider overloaded"})`;
 			const floorNow = floorTier(policy, signals);
-			const other = pool.find((m) => m.key !== current.model && m.tier >= floorNow);
+			// A different provider first (the same one is probably in trouble too), then any other model that meets the floor.
+			const here = byKey(current.model);
+			const others = pool.filter((m) => m.key !== current.model && m.tier >= floorNow);
+			const other = others.find((m) => m.provider !== here.provider) ?? others[0];
 			if (!other) {
 				notes.push(`${why}; kept retrying it because no other allowed model meets tier ${floorNow}`);
 			} else if (signals.switchesSoFar >= policy.noSwitch.maxSwitchesPerTask) {
@@ -115,8 +119,17 @@ export function decide(input: PolicyInput): PolicyOutput {
 	} else {
 		cand = current;
 
+		// backup-return: a backup only covers for a failing provider. After the spacing window, go back to the start model.
+		const start = byKey(policy.startModel);
+		const startRefusedRecently = signals.lastRefusal?.model === start.key && signals.lastRefusal.secondsAgo < policy.providerTrouble.retryStartModelAfterSec;
+		if (byKey(current.model).backupOnly && signals.callsSinceLastSwitch >= policy.noSwitch.minCallsBetweenSwitches && !startRefusedRecently) {
+			cand = atDefault(byKey(policy.startModel));
+			fired.push("backup-return");
+			notes.push(`${current.model} was only a stand-in while ${policy.startModel} was refusing calls; trying ${policy.startModel} again`);
+		}
+
 		// engine-advice / ignore-low-confidence / step-down-needs-clean-run
-		if (adv && !same(adv, current)) {
+		if (adv && !same(adv, current) && !fired.includes("backup-return")) {
 			if (!adviceTrusted) {
 				fired.push("ignore-low-confidence");
 				notes.push(`ignored the engine's advice (confidence ${advice.confidence.toFixed(2)} is under ${policy.noSwitch.minEngineConfidence})`);
@@ -141,7 +154,7 @@ export function decide(input: PolicyInput): PolicyOutput {
 		const trouble = firedSignals(policy, signals);
 		if (trouble.length >= policy.stepUp.signalsNeeded) {
 			const cur = byKey(current.model);
-			const next = pool.find((m) => m.tier > cur.tier);
+			const next = routable.find((m) => m.tier > cur.tier);
 			const target: ModelChoice = next
 				? atDefault(next)
 				: {
