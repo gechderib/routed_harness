@@ -1,0 +1,2 @@
+{"ts":"2026-12-12T06:41:19.351Z","event":"plugin_loaded","session":"01a268fb-f31a-7045-b130-0779abc453ee","plugin":"pi-routed-harness","piVersion":"1.8.0","policyVersion":"1.5.0","engine":"heuristic","mode":"json","selectedModel":"google/gemini-4-hydrogen","pool":["cheap=google/gemini-3.1-flash-lite","backup=groq/openai/gpt-oss-120b","strong=google/gemini-4-hydrogen"]}
+{"ts":"2026-12-12T06:41:19.354Z","event":"plugin_loaded","session":"01a268fb-f31a-7045-b130-0779abc453ee","plugin":"pi-routed-harness","autoselect":"router/auto selected"}

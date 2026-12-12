@@ -1,0 +1,354 @@
+{
+  "A": {
+    "passed": 2,
+    "total": 5,
+    "finished": 5,
+    "missing": [],
+    "cost": {
+      "cachedInput": 0.443777,
+      "uncachedInput": 0.983094,
+      "output": 0.7273459999999998,
+      "total": 2.1541029999999997
+    },
+    "cacheHitRate": 0.900284664901376,
+    "medianLatencyMs": 2877,
+    "medianWallClockSec": 265,
+    "switches": 0,
+    "refusedCalls": 0,
+    "modelMix": {
+      "strong": 230
+    },
+    "tasks": [
+      {
+        "task": "copier-org__copier-2646",
+        "trialDir": "runs/A/copier-org__copier-2646__isVbcX6",
+        "passed": true,
+        "error": null,
+        "wallClockSec": 865.308,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 0,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.12636199999999992,
+          "uncachedInput": 0.2609510000000001,
+          "output": 0.18511499999999995,
+          "total": 0.5723979999999999
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 65
+      },
+      {
+        "task": "nesquena__hermes-webui-330_interface",
+        "trialDir": "runs/A/nesquena__hermes-webui-330_inter__gJzknVa",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 345.826,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 0,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.140898,
+          "uncachedInput": 0.23648499999999997,
+          "output": 0.20804999999999998,
+          "total": 0.585407
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 55
+      },
+      {
+        "task": "olofk__fusesoc-776_interface",
+        "trialDir": "runs/A/olofk__fusesoc-776_interface__sFcLQuZ",
+        "passed": true,
+        "error": null,
+        "wallClockSec": 265.358,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 0,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.05388,
+          "uncachedInput": 0.166017,
+          "output": 0.09087999999999999,
+          "total": 0.310752
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 39
+      },
+      {
+        "task": "pyinfra-dev__pyinfra-1679_interface",
+        "trialDir": "runs/A/pyinfra-dev__pyinfra-1679_interf__qWB3gN9",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 152.047,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 0,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.04025999999999999,
+          "uncachedInput": 0.12498100000000002,
+          "output": 0.156638,
+          "total": 0.32186400000000004
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 29
+      },
+      {
+        "task": "sigma67__ytmusicapi-909_interface",
+        "trialDir": "runs/A/sigma67__ytmusicapi-909_interfac__NHzxxUk",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 160.855,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 0,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.082377,
+          "uncachedInput": 0.19465999999999997,
+          "output": 0.08666299999999998,
+          "total": 0.36368199999999995
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 42
+      }
+    ]
+  },
+  "B": {
+    "passed": 0,
+    "total": 5,
+    "finished": 5,
+    "missing": [],
+    "cost": {
+      "cachedInput": 0.077564,
+      "uncachedInput": 0.13083499999999998,
+      "output": 0.039189,
+      "total": 0.247544
+    },
+    "cacheHitRate": 0.8556893315484277,
+    "medianLatencyMs": 1665,
+    "medianWallClockSec": 41,
+    "switches": 0,
+    "refusedCalls": 0,
+    "modelMix": {
+      "cheap": 129
+    },
+    "tasks": [
+      {
+        "task": "copier-org__copier-2646",
+        "trialDir": "runs/B/copier-org__copier-2646__RnYinYQ",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 169.289,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 0,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.023970999999999996,
+          "uncachedInput": 0.043107999999999994,
+          "output": 0.009959000000000003,
+          "total": 0.07702599999999998
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 45
+      },
+      {
+        "task": "nesquena__hermes-webui-330_interface",
+        "trialDir": "runs/B/nesquena__hermes-webui-330_inter__ApXB2z6",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 29.585,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 0,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.010377000000000003,
+          "uncachedInput": 0.019112999999999998,
+          "output": 0.005280999999999999,
+          "total": 0.034765000000000004
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 15
+      },
+      {
+        "task": "olofk__fusesoc-776_interface",
+        "trialDir": "runs/B/olofk__fusesoc-776_interface__Q6Eweyr",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 22.948,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 0,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.002633,
+          "uncachedInput": 0.011553,
+          "output": 0.0059370000000000004,
+          "total": 0.020119
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 12
+      },
+      {
+        "task": "pyinfra-dev__pyinfra-1679_interface",
+        "trialDir": "runs/B/pyinfra-dev__pyinfra-1679_interf__SPGqqzR",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 41.282,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 0,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.009040000000000001,
+          "uncachedInput": 0.020520000000000004,
+          "output": 0.004887,
+          "total": 0.034434000000000006
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 23
+      },
+      {
+        "task": "sigma67__ytmusicapi-909_interface",
+        "trialDir": "runs/B/sigma67__ytmusicapi-909_interfac__x3K4bpY",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 254.849,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 0,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.031542999999999995,
+          "uncachedInput": 0.036541000000000004,
+          "output": 0.013124999999999998,
+          "total": 0.0812
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 34
+      }
+    ]
+  },
+  "best": {
+    "passed": 2,
+    "total": 5,
+    "finished": 5,
+    "missing": [],
+    "cost": {
+      "cachedInput": 1.426796,
+      "uncachedInput": 1.9118260000000002,
+      "output": 1.8253410000000005,
+      "total": 5.163812999999999
+    },
+    "cacheHitRate": 0.9184738496375333,
+    "medianLatencyMs": 2458,
+    "medianWallClockSec": 438,
+    "switches": 13,
+    "refusedCalls": 0,
+    "modelMix": {
+      "cheap": 105,
+      "strong": 240
+    },
+    "tasks": [
+      {
+        "task": "copier-org__copier-2646",
+        "trialDir": "runs/best/copier-org__copier-2646__J6fzwsH",
+        "passed": true,
+        "error": null,
+        "wallClockSec": 2260.153,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 2,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.5043919999999998,
+          "uncachedInput": 0.4913910000000001,
+          "output": 0.48616800000000027,
+          "total": 1.4818969999999998
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 132
+      },
+      {
+        "task": "nesquena__hermes-webui-330_interface",
+        "trialDir": "runs/best/nesquena__hermes-webui-330_inter__8fjqJpd",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 438.337,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 3,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.380742,
+          "uncachedInput": 0.48429400000000006,
+          "output": 0.599334,
+          "total": 1.464338
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 64
+      },
+      {
+        "task": "olofk__fusesoc-776_interface",
+        "trialDir": "runs/best/olofk__fusesoc-776_interface__u9ezJyQ",
+        "passed": true,
+        "error": null,
+        "wallClockSec": 175.827,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 1,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.02815,
+          "uncachedInput": 0.09747899999999998,
+          "output": 0.045584000000000006,
+          "total": 0.17120200000000002
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 23
+      },
+      {
+        "task": "pyinfra-dev__pyinfra-1679_interface",
+        "trialDir": "runs/best/pyinfra-dev__pyinfra-1679_interf__q5jYNR4",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 275.221,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 3,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.07474900000000001,
+          "uncachedInput": 0.22037299999999996,
+          "output": 0.376987,
+          "total": 0.6720949999999999
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 43
+      },
+      {
+        "task": "sigma67__ytmusicapi-909_interface",
+        "trialDir": "runs/best/sigma67__ytmusicapi-909_interfac__uWJS5uJ",
+        "passed": false,
+        "error": null,
+        "wallClockSec": 490.018,
+        "refusedCalls": 0,
+        "pacedSec": 0,
+        "switches": 4,
+        "subtasks": 0,
+        "cost": {
+          "cachedInput": 0.4387630000000001,
+          "uncachedInput": 0.6182890000000001,
+          "output": 0.3172680000000001,
+          "total": 1.374281
+        },
+        "unpricedCalls": 0,
+        "llmCalls": 83
+      }
+    ]
+  }
+}

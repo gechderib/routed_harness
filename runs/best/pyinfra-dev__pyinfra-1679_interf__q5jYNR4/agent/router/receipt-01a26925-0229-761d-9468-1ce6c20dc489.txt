@@ -1,0 +1,8 @@
+Routing receipt (policy v1.5.0)
+  Model mix:       cheap x13, strong x30
+  Switches:        3
+  Refused calls:   none
+  Cost (list):     $0.6721  = cached input $0.0747 + uncached input $0.2204 + output $0.3770
+  Pi catalog cost: $0.6721  (what Pi itself computed from its model catalog; a cross-check on the line above)
+  Cache hit rate:  82.8%
+  ESTIMATE if pinned to strong: $0.6338 (same calls, unbroken cache; an estimate, not a measurement)

@@ -36,5 +36,24 @@ pass rate or a saving. What I cannot support is in [KNOWN_GAPS.md](KNOWN_GAPS.md
 
 ## Held-out results
 
-These are filled from `RESULTS.md`, which `npm run collect` (`eval/collect.ts`) writes from the files under `runs/`.
-No number appears here without a run file behind it.
+Five tasks ([HELDOUT.md](HELDOUT.md)), one run per task and configuration, 12 December 2026, policy 1.5.0,
+paid Gemini key, tasks one at a time. `npm run collect` (`eval/collect.ts`) writes `RESULTS.md` and
+`runs/summary.json` from the files under `runs/`. No number appears here without a run file behind it.
+
+| # | Claim | Evidence | How sure |
+|---|---|---|---|
+| H1 | Best passed 2 of 5, A passed 2 of 5 (the same two tasks), B passed 0 of 5 | `runs/{A,B,best}/result.json`; `runs/summary.json` | Measured once. With five tasks, one task is 20 points; I do not claim Best equals A in general |
+| H2 | Best cost $5.16, A $2.15, B $0.25 at list prices; Best cost 2.4 times A | `runs/summary.json` (`cost.total`); `RESULTS.md` | Measured. Token counts are the provider's; prices are `pricing.yaml`, not an invoice |
+| H3 | The router did not save money on this task set, and I do not claim it would on another | H1, H2; [FAILURES.md](FAILURES.md) | Measured for these five tasks only |
+| H4 | No call was refused by a provider in any configuration (704 calls), and no task ended with a Harbor error | `runs/summary.json` (`refusedCalls`, `error`); `runs/*/result.json` | Measured |
+| H5 | Nine model switches were made in Best and all were accepted, six of them onto the strong model after the cheap model had made tool calls | `traces/best/*/decisions-*.jsonl` (action `switch_model`) | Measured. This extends claim 5 from small probes to histories of 11,000 to 190,000 tokens |
+| H6 | All 345 Best decisions are reproduced from their trace by policy 1.5.0 | `npm run replay -- traces/best/<task>/decisions-*.jsonl` (132, 64, 23, 43, 83) | Measured |
+| H7 | The plugin's recorded cost equals the cost Pi reports, per task, to four decimal places | `listCostUsd` and `reportedCostUsd` in `traces/best/*/decisions-*.jsonl` | Measured. Both use the same price table, so this checks the token fields, not the prices |
+| H8 | The pre-call cost estimate had a median error of 16% against reported cost (9% on input) and was worst on the call after a step up | `npm run estimates -- traces/best` | Measured on 345 calls |
+| H9 | The router sent 20 handoff notes; 9 were followed by a switch and 11 were not | `traces/best/*/decisions-*.jsonl` (records with `reason: user` after the first); "Routing checkpoint" in the session files under `runs/best/*/agent/` | Measured. That the notes lengthened the tasks is my reading, not a measurement: one run per task cannot separate it from chance |
+| H10 | Best's strong calls at high effort averaged 1,177 output tokens and $0.021; A's calls averaged 421 output tokens and $0.0094 | `traces/best/*/decisions-*.jsonl`; session files under `runs/A/*/agent/` | Measured |
+
+What I do not claim: that the router is cheaper than pinning, that it is as good as the strong model
+beyond these two tasks, that the step-down rule works (three step downs, two on the last call of a
+task), or that the pacer mattered here (no limits were set for these runs; it was exercised only on
+a free-tier practice task that is not a held-out run).

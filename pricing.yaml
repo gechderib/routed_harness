@@ -1,6 +1,9 @@
 # List prices in USD per million tokens, and each provider's cache behaviour.
 # The cost model reads ONLY this file. Every cost figure in this repository is computed at these
-# list prices and labelled so; what a provider actually billed (a free tier bills $0) is not used.
+# list prices and labelled so; what a provider actually billed is not used.
+# A model may carry `rate_limit: {requests_per_minute, input_tokens_per_minute}`: requests then wait to stay
+# under it (src/pace.ts). Needed on Google's free tier (5 requests a minute and 20 a day on the strong model,
+# 15 a minute on the cheap one); the held-out runs used a paid key, so no limit is set.
 # Sources: the prices below match Pi 1.8.0's own model catalog (checked 11 December 2026). Caching rules are the ones I
 # documented for Gemini on 8 December (https://aistudio.google.com/docs/caching) and are NOT
 # re-checked for these two newer models; Groq's caching rules are an assumption (see KNOWN_GAPS.md).
@@ -14,8 +17,6 @@ models:
     cache_lifetime_sec: 3600   # docs say "best effort, up to 24h"; conservative value, checked against traces
     min_cacheable_tokens: 4096
     effort_change_keeps_cache: false   # docs: changing thinking_level invalidates the whole prefix
-    rate_limit:                # free tier, read from Google's 429 message on 11 December; remove on a paid key
-      requests_per_minute: 5
   cheap:    # google / gemini-3.1-flash-lite
     input: 0.25
     output: 1.50
@@ -24,9 +25,6 @@ models:
     cache_lifetime_sec: 3600
     min_cacheable_tokens: 4096
     effort_change_keeps_cache: false
-    rate_limit:                # free tier, read from Google's 429 messages on 11 December (15 requests, 250,000 input tokens)
-      requests_per_minute: 15
-      input_tokens_per_minute: 200000   # below the limit: the request size is an estimate (4 characters per token)
   backup:   # groq / openai/gpt-oss-120b
     input: 0.33
     output: 0.71

@@ -5,10 +5,12 @@ change in the results.
 
 ## Money and measurement
 
-1. **Costs are list prices, not what I paid.** The brief asks for cost "at the prices you paid".
-   Both keys are on free tiers, so I paid nothing; every cost is the provider's reported tokens
-   multiplied by the list prices in `pricing.yaml` (they match Pi's model catalog). If a list price
-   is wrong, every cost figure is wrong by the same factor, and there is no invoice to check against.
+1. **Costs are list prices, not read from an invoice.** The brief asks for cost "at the prices you paid".
+   The held-out runs used a paid Gemini key on prepaid credit (the Groq backup is on its free tier
+   and was never called). Every cost is the provider's reported tokens multiplied by the list
+   prices in `pricing.yaml` (they match Pi's model catalog). I have not reconciled the $7.57 total
+   against Google's billing page; if a list price is wrong, every figure is wrong by the same
+   factor.
 2. **The "if pinned" figure is an estimate.** It prices the same calls on the strong model with an
    unbroken cache and the same output sizes. A pinned run would not make the same calls. The
    measured comparison is configuration A in `RESULTS.md`, not this figure.
@@ -47,12 +49,12 @@ change in the results.
 
 ## Cost and quota
 
-11. **The Gemini key is on Google's free tier, so quota limits what can run.** On 11 December
+11. **Model choice was made on a free-tier key.** The held-out runs used a paid key, but the pool
+    was fixed before that. On 11 December
     `gemini-4-argon` answered 404 ("no longer available to new users") and `gemini-4-carbon`
-    answered 429 with "limit: 0" on this key, so the newest paid-only models are out of reach and
-    the strong model is `gemini-4-hydrogen`. Its free-tier limit was 5 requests a minute in my 8
-    December probe, so configuration A (pinned to it) and the strong part of Best can be throttled
-    mid-task. Gemini 3.8 Flash also answered 503 "high demand" in three of my hand tests. The Groq
+    answered 429 with "limit: 0" on the free key, so the strong model is `gemini-4-hydrogen`, and I kept it for the paid
+    runs. On the free tier it allowed 5 requests a minute and 20 a day; I have not measured the
+    paid tier's limits, only that 704 calls passed without a refusal. Gemini 3.8 Flash also answered 503 "high demand" in three of my hand tests. The Groq
     backup has free-tier limits I have not measured, and `cost_ceiling_usd_per_task` (1.50) is
     computed at list prices, not billed. If a task does not finish for any of these reasons,
     `RESULTS.md` lists it as not passed, not as skipped.
@@ -84,13 +86,14 @@ change in the results.
 17. **`pi install git:...` was checked on an earlier commit.** It installed and loaded the plugin
     from the published repository on 11 December (`2026-12-11_pi-install-git.txt`), at the commit
     published that day (policy 1.2.0). I have not repeated it on the final commit.
-18. **Switching at a turn boundary is shown on small tasks only.** Gemini accepted another
-    model's tool calls once a new turn had opened in two probes and one plugin run
-    (`2026-12-11_turn-boundary/`), each a few thousand tokens long. I rely on Google's rule that
-    only the current turn is checked; if a long history behaves differently, the switch is refused
-    with a 400, which Pi does not retry. If Pi ever fails to deliver the note before the next
-    request, an ordinary switch is held for one call (`switch-waits-for-turn`), but a switch the
-    floor requires is still made, and would be refused in the same way.
+18. **Switching at a turn boundary rests on nine switches.** Gemini accepted another model's
+    tool calls once a new turn had opened in two probes and one plugin run
+    (`2026-12-11_turn-boundary/`), and in all nine switches of the held-out runs, on histories of
+    11,000 to 190,000 tokens. I rely on Google's rule that only the current turn is checked; a
+    refused switch is a 400, which Pi does not retry. If Pi ever fails to deliver the note before
+    the next request, an ordinary switch is held for one call (`switch-waits-for-turn`), but a
+    switch the floor requires is still made, and would be refused in the same way. The note has
+    costs of its own: gaps 26 and 27.
 19. **The backup is a weaker model than the strong one.** A fallback during sensitive work is
     prevented by the floor (the backup is tier 1), so such a task keeps retrying Gemini instead.
 20. **The Groq backup can end a task with a malformed tool call.** In a hand test on 11 December,
@@ -107,12 +110,44 @@ change in the results.
 22. **The cheap model changed late.** Hand tests before policy 1.4.0 used Gemini 3.8 Flash as
     `cheap` (it is only twice cheaper than the strong model, which broke the pool rule). Evidence
     dated before the change describes that pool; the held-out runs use the pool in `policy.yaml`.
-23. **A and B are not completely stock Pi: they load a wait-only extension.** The Gemini key is on
-    the free tier (5 requests a minute on the strong model; 15 requests and 250,000 input tokens a
-    minute on the cheap one), and Pi 1.8.0 does not retry Google's free-tier 429, so a task ended at
-    its first refusal in all three configurations (seen on a practice task, 11 December). All three
-    now hold requests back with the same code (`src/pace.ts`; `eval/pacer.ts` for A and B, which
-    neither routes nor changes a request). Consequences: wall-clock times include the waiting and
-    say little about model speed; latency has the logged wait subtracted, which is my correction,
-    not Pi's figure; and a slow configuration is more likely to reach Harbor's task time limit.
-    Calls made by the `llm-judge` engine and by sub-tasks are not paced.
+23. **The pacer was not used in the held-out runs.** `src/pace.ts` holds requests back under a
+    per-minute limit listed in `pricing.yaml` (`rate_limit`). I wrote it because Pi 1.8.0 does not
+    retry Google's free-tier 429, so a task ended at its first refusal (seen on a practice task,
+    11 December). For the held-out runs the key was paid and no limit was set, so nothing waited:
+    A and B ran on Harbor's stock `pi` agent with no extension, and Best logged six "waits" of 1 ms
+    that are a rounding artefact (`traces/best/*/pace.jsonl`). The pacer is tested
+    (`tests/pace.test.ts`) and was exercised on one free-tier practice task only.
+24. **A first held-out attempt was thrown away.** On 11 December I started the five tasks on a
+    free-tier key with A and B in parallel. The strong model's daily limit (20 requests) ran out,
+    tasks ended on 429, and five environments failed while Docker was pulling images. I stopped
+    it, deleted the output, and re-ran all three configurations from scratch on a paid key, one at
+    a time, with the same code and policy. No result from the first attempt is reported anywhere,
+    and I did not change the policy between the two.
+25. **The runs were made from a working tree, not a commit.** The plugin code is commit `385eb02`;
+    `pricing.yaml` (rate limits removed), `eval/run.sh` and `eval/collect.ts` (parsing "id: link"
+    lines, wording) were changed after it and committed together with the runs.
+
+## Found in the held-out runs (not fixed)
+
+Details in [FAILURES.md](FAILURES.md). The code is unchanged since the runs.
+
+26. **The handoff note is sent when no switch follows.** A step down the engine advises is held
+    for a new turn, the note opens one, and the new turn counts as stalled, so the step down is
+    dropped. 11 of 20 notes ended this way; each one prompts the agent to keep working.
+27. **A note can reopen a finished task.** Two of the three step downs were the last call of their
+    task, on a cold cache, with nothing left to do.
+28. **Effort is raised soon after a step up.** Four of five tasks went to high effort within
+    eight calls of reaching the strong model, which roughly doubled the cost of each call.
+29. **Starting cheap cost money on a task set the cheap model cannot solve.** B passed 0 of 5;
+    Best stepped up on all five and paid for an uncached history each time.
+30. **The estimator assumes a cold cache on the call after a switch** and can be several times
+    too high there (`ytmusicapi` record 71: $0.123 estimated, $0.017 reported).
+31. **No sub-task and no compaction happened in the held-out runs.** The agent never called the
+    sub-task tool (0 sub-tasks in `runs/summary.json`) and Pi never compacted (no record has
+    `compactedSinceLastCall`). The second routing level and the treatment of compaction as a cache
+    reset are shown by tests and probes only; the traces have no sub-task spec to draw.
+32. **`RESULTS.md` counts effort changes as switches.** Of Best's 13, nine changed the model and
+    four raised effort on the same model.
+33. **Rules never seen live.** `provider-trouble-fallback`, `backup-return`, `sensitive-floor` and
+    the cost ceiling did not fire in the held-out runs (no refusals, no sensitive paths, highest
+    task cost $1.48 against $1.50). They are covered by tests and hand tests only.

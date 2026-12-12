@@ -92,7 +92,7 @@ turns without progress). Step down needs three clean turns, a confident engine a
 six calls, or a cold cache. Two refused calls (429, 503) in a row move the retry to a backup model
 on another provider unless a floor forbids it; the router returns once the first model has not
 refused a call for five minutes. Where `pricing.yaml` lists a per-minute limit (free tiers), requests
-wait to stay under it (`src/pace.ts`); A and B use the same code and nothing else of the plugin.
+wait to stay under it (`src/pace.ts`); the held-out runs set none.
 
 ## What the engineer sees
 

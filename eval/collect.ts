@@ -192,7 +192,9 @@ const configs = (isDir(runsDir) ? readdirSync(runsDir) : []).filter((n) => isDir
 
 // HELDOUT.md is the list this report must cover: every id, for every configuration, and no other task.
 const heldoutFile = arg("--heldout", join(root, "HELDOUT.md"));
-const heldout = existsSync(heldoutFile) ? [...new Set(readFileSync(heldoutFile, "utf8").match(/[\w.-]+__[\w.-]+-\d+/g) ?? [])].sort() : null;
+// One id per line, as the first word: "id", "- id", "- `id`" or "id: link" (the form the program team sent).
+const heldoutIds = (text: string) => text.split("\n").flatMap((line) => line.match(/^\s*(?:[-*]\s+)?`?([\w.-]+__[\w.-]+)`?(?::|\s|$)/)?.[1] ?? []);
+const heldout = existsSync(heldoutFile) ? [...new Set(heldoutIds(readFileSync(heldoutFile, "utf8")))].sort() : null;
 const problems: string[] = [];
 if (!heldout) problems.push("HELDOUT.md was not found or lists no task ids, so completeness could not be checked.");
 
@@ -211,6 +213,8 @@ interface Summary {
 	tasks: (Omit<Task, "calls"> & { llmCalls: number })[];
 }
 const summary: Record<string, Summary> = {};
+/** True when any request in any configuration was held back for a rate limit (free-tier keys). */
+let paced = false;
 const rows: string[] = [];
 const notes: string[] = [];
 for (const config of configs) {
@@ -243,6 +247,7 @@ for (const config of configs) {
 	rows.push(
 		`| ${config} | ${passed}/${heldout ? heldout.length : tasks.length} | ${per(cost.total)} | ${per(cost.cachedInput)} | ${per(cost.uncachedInput)} | ${per(cost.output)} | ${input ? `${((cacheRead / input) * 100).toFixed(1)}%` : "n/a"} | ${latency != null ? `${(latency / 1000).toFixed(1)} s` : "n/a"} | ${wall != null ? `${wall} s` : "n/a"} | ${sum((t) => t.switches)} |`,
 	);
+	if (sum((t) => t.pacedSec) > 0) paced = true;
 	const refused = sum((t) => t.refusedCalls);
 	const unpriced = sum((t) => t.unpricedCalls);
 	const errors = tasks.filter((t) => t.error).length;
@@ -251,7 +256,7 @@ for (const config of configs) {
 			.map(([k, n]) => `${k} ${n}`)
 			.join(
 				", ",
-			)}); total cost ${usd(cost.total)}; ${refused} calls refused by a provider; ${sum((t) => t.pacedSec)} s spent waiting for rate limits; ${sum((t) => t.subtasks)} sub-tasks; ${errors} tasks ended with a Harbor error${unpriced ? `; ${unpriced} calls on a model outside the price table are NOT in the cost` : ""}.`,
+			)}); total cost ${usd(cost.total)}; ${refused} calls refused by a provider; ${sum((t) => t.pacedSec) ? `${sum((t) => t.pacedSec)} s spent waiting for rate limits; ` : ""}${sum((t) => t.subtasks)} sub-tasks; ${errors} tasks ended with a Harbor error${unpriced ? `; ${unpriced} calls on a model outside the price table are NOT in the cost` : ""}.`,
 	);
 	summary[config] = {
 		passed,
@@ -319,12 +324,17 @@ const md = [
 	"",
 	"How to read it:",
 	"",
-	"- **Cost** is tokens reported by the provider, multiplied by the list prices in `pricing.yaml`. Every model ran on a free tier; nothing was billed.",
+	"- **Cost** is tokens reported by the provider, multiplied by the list prices in `pricing.yaml`. The Gemini models ran on a paid key (prepaid credit) and the Groq backup on its free tier; the figures are list prices, not an invoice.",
 	"- **Cost per passed task** is the configuration's whole cost, failed tasks included, divided by the tasks it passed.",
 	"- **Cache hit rate** is cache-read input tokens divided by all input tokens.",
-	"- **Rate limits**: in all three configurations requests were held back to stay under the provider's per-minute limits (`pricing.yaml`, `rate_limit`), by the same code (`src/pace.ts`). A and B load nothing else.",
-	"- **Latency** is measured from Pi's session file: from the message that triggered a call to its stored answer, minus any time the request was held back for a rate limit (`pace.jsonl`).",
-	"- **Wall-clock** is Harbor's agent execution time per task. It includes the time spent waiting for rate limits, listed per configuration below.",
+	...(paced
+		? [
+				"- **Rate limits**: requests were held back to stay under the per-minute limits in `pricing.yaml` (`rate_limit`), by the same code in all three configurations (`src/pace.ts`); the seconds waited are listed per configuration below and are taken out of latency, not out of wall-clock.",
+			]
+		: []),
+	"- **Latency** is measured from Pi's session file: from the message that triggered a call to its stored answer.",
+	"- **Wall-clock** is Harbor's agent execution time per task.",
+	"- **Switches** counts every change of model and every change of effort on the same model.",
 	"- One run per task and configuration: small differences are within noise.",
 	"",
 	"## Where Best did worse than A",
@@ -335,7 +345,22 @@ const md = [
 	"",
 	...notes,
 	"",
-	"Per-task figures are in `runs/summary.json`. Router decisions for **best** are in `traces/best/<task>/`.",
+	"## Per held-out task",
+	"",
+	"Each cell: result, cost, LLM calls, wall-clock, switches.",
+	"",
+	"| Task | A | B | best |",
+	"|---|---|---|---|",
+	...(heldout ?? []).map((id) => {
+		const cell = (config: string) => {
+			const t = summary[config]?.tasks.find((x) => x.task === id);
+			if (!t) return "not run";
+			return `${t.passed ? "pass" : "fail"}, ${usd(t.cost.total)}, ${t.llmCalls} calls, ${Math.round(t.wallClockSec ?? 0)} s, ${t.switches} switches`;
+		};
+		return `| \`${id}\` | ${cell("A")} | ${cell("B")} | ${cell("best")} |`;
+	}),
+	"",
+	"The same figures are in `runs/summary.json`. Router decisions for **best** are in `traces/best/<task>/`.",
 	"",
 ].join("\n");
 

@@ -32,8 +32,7 @@ The strong model costs 6 times the cheap one on input, 5 times on output and 3 t
 input, which meets the brief's "at least three times" for the pool. `backup` is never chosen by an engine or a step
 rule: it only stands in when Google keeps refusing calls (rule `provider-trouble-fallback`) and
 hands back after a few calls (rule `backup-return`). Costs in this repository are computed at the
-list prices in [pricing.yaml](pricing.yaml); the Gemini key is on Google's free tier (paid-only models such as
-`gemini-4-carbon` answer 429 with "limit: 0"), so Gemini calls are rate limited, not billed. Groq runs
+list prices in [pricing.yaml](pricing.yaml); the held-out runs used a paid Gemini key (prepaid credit), and Groq runs
 on its free tier.
 
 ## Install
@@ -88,14 +87,15 @@ With `pi -p` (no screen) the same lines go to stderr.
 One command runs one configuration on a list of task ids:
 
 ```bash
-eval/run.sh A    HELDOUT.md    # Pi pinned to the strong model, default effort (no plugin)
+eval/run.sh A    HELDOUT.md    # Pi pinned to the strong model, medium effort (no plugin)
 eval/run.sh B    HELDOUT.md    # Pi pinned to the cheap model (no plugin)
 eval/run.sh best HELDOUT.md    # Pi with this plugin (ROUTER_ENGINE=heuristic by default)
 ```
 
-All three hold requests back to stay under the per-minute limits listed in `pricing.yaml`
-(`rate_limit`), because Pi ends a task at Google's free-tier 429. A and B load only that wait
-(`eval/pacer.ts`); on a paid key, delete the `rate_limit` entries and nothing waits.
+A and B are Harbor's stock `pi` agent with no extension. On a free-tier key, add a `rate_limit`
+entry per model in `pricing.yaml`: all three configurations then hold requests back to stay under
+it (A and B load only that wait, `eval/pacer.ts`), because Pi ends a task at Google's free-tier 429.
+The held-out runs set no limit, so nothing waited.
 
 Harbor writes each job to `runs/<config>/`. Then:
 
