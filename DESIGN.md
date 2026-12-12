@@ -65,7 +65,8 @@ $0.075, $7.50), for a 60,000-token prefix and 300 output tokens:
 
 A model switch loses the warm cache and the previous model's thinking blocks, which Pi drops when it
 rebuilds the request; both are listed in the trace record (`loses`). Changing effort on the same
-model also resets the cache on Gemini (documented) and is assumed to elsewhere. Compaction replaces
+model also resets the cache on Gemini (documented; all four effort changes in the held-out runs
+read 0 cached tokens) and is assumed to elsewhere. Compaction replaces
 the history with a summary, so it is treated as a cache reset: the next estimate is cold, and the
 compaction request itself never changes model (`direct-stays`).
 

@@ -61,7 +61,7 @@ Pi 1.8.0, loads the plugin and starts Pi with routing on.
 git clone https://github.com/gechderib/routed_harness && cd routed_harness
 cp .env.example .env            # then put your GEMINI_API_KEY and GROQ_API_KEY in it
 npm install
-npm test                        # 80 unit tests, no network
+npm test                        # 85 tests, no network; one recomputes RESULTS.md from runs/ and fails on any drift
 scripts/sandbox.sh              # builds the container, starts Pi with routing on
 ```
 

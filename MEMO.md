@@ -14,8 +14,7 @@ either.
 
 ## What I measured
 
-Five held-out SWE-rebench tasks, one run each, on 12 December. Costs are provider-reported tokens
-at list prices.
+Five held-out SWE-rebench tasks, one run each, 12 December; provider-reported tokens at list prices.
 
 | Configuration | Tasks passed | Total cost | Cost per passed task | Median time per task |
 |---|---|---|---|---|
@@ -27,15 +26,14 @@ Source: [RESULTS.md](RESULTS.md), built from the files in `runs/`.
 
 ## Why the router lost
 
-1. **There was nothing for the cheap model to win.** It failed all five tasks on its own, so the
-   router stepped up to the strong model on every task. Starting cheap only delayed that.
-2. **Switching is not free.** The strong model had to read the whole conversation uncached when
-   it took over: $0.01 to $0.10 for that one call, against about $0.01 for a normal one.
-3. **The router made the agent work longer.** To switch safely it adds a short message to the
-   conversation. It sent 20; 11 led to no switch, and the agent kept going each time. One task took
-   132 calls where the pinned model took 65.
-4. **It turned the strong model's effort up** on four tasks. Those calls cost about twice as much
-   and did not solve anything the pinned model missed.
+1. **Nothing for the cheap model to win.** It failed all five tasks alone, so the router stepped
+   up on every task. Starting cheap only delayed that.
+2. **Switching is not free.** The strong model read the whole conversation uncached when it took
+   over: $0.01 to $0.10 for that one call, against about $0.01 normally.
+3. **The router made the agent work longer.** To switch safely it adds a short message. It sent
+   20; 11 led to no switch. One task took 132 calls where the pinned model took 65.
+4. **It raised the strong model's effort** on four tasks. Those calls cost about twice as much
+   and solved nothing the pinned model missed.
 
 Details and trace references are in [FAILURES.md](FAILURES.md).
 
@@ -53,19 +51,32 @@ none.
   pinned cost.
 - `/route off` stops routing and pins the session to one model; `/route on` resumes. Removing
   the plugin returns Pi to exactly what you run today.
-- Every decision is logged with its reason and cost, and all 345 replay to the same choice. That
-  is how I can say where the money went.
+
+**One real decision** (`fusesoc`, call 9, the line `/route` prints, from
+`traces/best/olofk__fusesoc-776_interface/`):
+
+> Switched cheap -> strong (medium): the heuristic engine suggested stepping up (run is struggling
+> (0 failed test runs, 0 failed commands, max 3 edits to one file, 3 stalled turns, 9 clean
+> turns)). Next call est. $0.0324 vs $0.0016 staying (warm: 0s since last call, cache lifetime is
+> 3600s).
+
+The engineer is told the switch makes the next call about 20 times dearer and why it was made
+anyway. The call then cost $0.0296. **That task's receipt:**
+
+> Model mix: cheap x9, strong x14 · Switches: 1 · Cost (list): $0.1712 · Cache hit rate: 80.5% ·
+> ESTIMATE if pinned to strong: $0.1574 (an estimate, not a measurement)
+
+Pinned, measured, was $0.31: the estimate assumes the same 23 calls, and A needed 39.
 
 ## How sure I am
 
-Five tasks, one run each: one task either way moves a pass rate by 20 points, so I do not claim
-the router matches the strong model on quality. I am confident of the direction on cost, because
-it comes from mechanisms visible in the logs. I have not fixed or re-tested anything since the
-runs; testing fixes on the same five tasks would not be a fair test.
+Five tasks, one run each: one task moves a pass rate by 20 points, so I do not claim the router
+matches the strong model on quality. The cost direction comes from mechanisms visible in the
+logs. Nothing was fixed or re-tested after the runs; that would not be a fair test.
 
 ## What would change my answer
 
-- A task mix where the cheap model passes a real share on its own. Here it was zero. Measure it
-  on our own tickets first.
-- A router that switches at most once, never raises effort by itself, and adds no message unless
-  it is going to switch, then tested on fresh tasks.
+- A task mix where the cheap model passes a real share alone (here: zero). Measure that on our
+  own tickets first.
+- A router that switches at most once, never raises effort by itself and adds no message unless
+  it will switch, tested on fresh tasks.

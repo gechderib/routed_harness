@@ -38,7 +38,13 @@ away, and my average forecast was 0.48: I was too pessimistic about the failures
 ## Why each forecast missed
 
 All three forecasts were for failures that did not occur in the committed runs. Each missed for a
-different reason.
+different reason. In short:
+
+| Scenario | Mechanism of the failure | What removed it | Still possible when |
+|---|---|---|---|
+| `reviews-never-answered` | Gemini rejects a request whose current turn holds tool calls it did not sign (HTTP 400; Pi does not retry) | The router switches only when a new turn has opened | The floor forces a switch in mid-turn, or Pi fails to deliver the note (KNOWN_GAPS 18) |
+| `strong-model-slow-down` | Several processes spend one key's quota; Google answers 429 "quota exceeded", which Pi treats as final | A paid key and one task at a time. Nothing in the plugin | Tasks run in parallel on one key, or on any free tier (KNOWN_GAPS 6) |
+| `meter-that-lied` | A usage field read under the wrong name records zero tokens | Pi's normalised usage fields were filled on every Gemini call | A provider whose fields Pi maps differently; the Groq backup was never called, so it is unchecked |
 
 ### `reviews-never-answered`: forecast 0.40, did not happen
 
@@ -107,7 +113,16 @@ different reason.
 
 ## Failures I did not predict
 
-These cost more than any of the three I forecast.
+These cost more than any of the three I forecast. Matched to my scenarios where one fits:
+
+| Failure seen | Scenario in PREDICTIONS.md |
+|---|---|
+| 429 on the strong model with two jobs on one key (discarded attempt, no run file) | `strong-model-slow-down`: fits |
+| 1. Handoff note sent with no switch following | None fits. Related to `reviews-never-answered`: it is the cost of the fix for that failure |
+| 2. Step downs on the last call | None |
+| 3. Cheap start on tasks the cheap model cannot solve | None |
+| 4. Effort raised soon after a step up | None |
+| 5. Estimator drift after a switch | None. `meter-that-lied` is about recorded cost, which was exact; this is the estimate made before the call |
 
 ### 1. The router's own note made tasks longer, and most notes changed nothing
 
@@ -150,6 +165,12 @@ The router raised the strong model from medium to high effort on four of five ta
 within eight calls of stepping up. A ran at medium throughout (`thinking_level_change: medium` in
 its session files). Best's 193 high-effort calls averaged 1,177 output tokens and $0.021 each; A's
 230 calls averaged 421 output tokens and $0.0094. The extra effort did not pass any task A failed.
+
+The change of effort also threw the cache away each time, as the estimator said it would. On the
+call before each change the strong model read 9,496 to 67,415 tokens from cache; on the call that
+changed effort it read 0 (`copier` 42, `hermes-webui` 18, `pyinfra` 16, `ytmusicapi` 31). Those
+four calls cost $0.033, $0.066, $0.021 and $0.111 against estimates of $0.033, $0.066, $0.021 and
+$0.108. On Gemini, changing effort is no cheaper than changing model.
 
 ### 5. The estimator is wrong right after a switch, and when returning to a model
 

@@ -142,7 +142,11 @@ Details in [FAILURES.md](FAILURES.md). The code is unchanged since the runs.
     Best stepped up on all five and paid for an uncached history each time.
 30. **The estimator assumes a cold cache on the call after a switch** and can be several times
     too high there (`ytmusicapi` record 71: $0.123 estimated, $0.017 reported).
-31. **No sub-task and no compaction happened in the held-out runs.** The agent never called the
+31. **The second provider was never called in the held-out runs.** The pool has two providers,
+    but Groq is backup only and no call was refused, so all 345 Best calls went to Google. Routing
+    between providers is shown by hand tests only.
+
+    **No sub-task and no compaction happened in the held-out runs either.** The agent never called the
     sub-task tool (0 sub-tasks in `runs/summary.json`) and Pi never compacted (no record has
     `compactedSinceLastCall`). The second routing level and the treatment of compaction as a cache
     reset are shown by tests and probes only; the traces have no sub-task spec to draw.
