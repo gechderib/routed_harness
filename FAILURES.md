@@ -35,24 +35,75 @@ Source: `runs/summary.json`.
 0.25, so my forecasts were slightly worse than no forecast. All three failures I predicted stayed
 away, and my average forecast was 0.48: I was too pessimistic about the failures I had thought of.
 
-### What the score hides
+## Why each forecast missed
 
-- **`strong-model-slow-down` did happen, in an attempt I threw away.** On 11 December I started the
-  held-out tasks on a free-tier key with A and B running at the same time. The strong model's daily
-  limit (20 requests) ran out, calls were refused with 429 and tasks ended. I discarded that
-  attempt as invalid, deleted its output and re-ran everything on a paid key one configuration at
-  a time. There is no run file for it, so I score the forecast against the runs that are
-  committed. Counting it would make the squared error 0.09 and the Brier score 0.124. The failure
-  is real; what removed it was paying for a key and running in sequence, not anything in the
-  plugin, which still has no shared request budget (KNOWN_GAPS 6).
-- **`reviews-never-answered` stayed away because of a fix I made after forecasting.** The forecast
-  said 0.40 on the assumption that a fix had a 0.6 chance of being in and working. It was in:
-  switches now wait for a new turn (rule `switch-waits-for-turn`). The fix is also what caused the
-  largest failure below.
-- **`meter-that-lied` is checked against Pi's figure, not an invoice.** `reportedCostUsd` is what
-  Pi computes from the provider's token counts. Agreement shows my reader takes the right fields;
-  it does not show the list prices match the bill. The three configurations add up to $7.57 at list
-  prices, which can be compared with the credit Google deducted.
+All three forecasts were for failures that did not occur in the committed runs. Each missed for a
+different reason.
+
+### `reviews-never-answered`: forecast 0.40, did not happen
+
+- **Why it did not happen.** After forecasting I found the exact condition for the refusal: Gemini
+  checks who made the tool calls only inside the current turn. The router now switches onto a
+  Gemini model only when a new turn has opened (rule `switch-waits-for-turn`). All nine switches
+  were made that way and none was refused, on histories of 11,000 to 190,000 tokens
+  (`traces/best/*/decisions-*.jsonl`, records with action `switch_model`).
+- **Where my reasoning was off.** I gave the fix a 0.6 chance of being in and working, and 0.8 for
+  the failure otherwise. The fix was in and verified in probes on 11 December, before the runs
+  (`eval/probes/results/2026-12-11_turn-boundary/`), so by run time the right number was about
+  0.1. PREDICTIONS.md is read as committed at the interim, so I could not lower it.
+- **What it cost instead.** The fix is the cause of unpredicted failure 1 below. I removed a
+  failure that ends a task and got one that lengthens a task.
+
+### `strong-model-slow-down`: forecast 0.70, did not happen in the committed runs
+
+- **Why it did not happen.** Two decisions made after the forecast, neither of them in the plugin:
+  I bought a paid key, and I ran the three configurations one after another with one task at a
+  time. With one process on the key and no free-tier quota, no call was refused in 704.
+- **Why it did happen once, in a discarded attempt.** On 11 December I started the held-out tasks
+  on a free-tier key with A and B running at the same time. Three things combined:
+  1. I had measured the strong model's per-minute limit (5 requests) but not its daily limit,
+     which turned out to be 20 requests. One task on the strong model uses 29 to 65.
+  2. Two Harbor jobs shared the key, which is the scenario's own cause.
+  3. Pi 1.8.0 does not retry Google's quota 429 (the message contains "quota exceeded", which Pi
+     treats as final), so the first refusal ended the task.
+  I stopped that attempt, deleted its output and re-ran everything. No run file exists for it, so
+  the score above does not count it; counting it would give a squared error of 0.09 and a Brier
+  score of 0.124.
+- **Where my reasoning was off.** The 0.70 was right about the plugin (it still has no shared
+  request budget, KNOWN_GAPS 6) and wrong about me: I did not allow for removing the cause by
+  changing how the runs were made. The forecast described a hazard; the score measures an
+  outcome after mitigation.
+
+### `meter-that-lied`: forecast 0.35, did not happen
+
+- **Why it did not happen.** The plugin reads Pi's normalised usage fields (`input`, `cacheRead`,
+  `cacheWrite`, `output`), and on Gemini those were filled on every call. Recorded and reported
+  cost agree to four decimal places on all five tasks.
+- **Where my reasoning was off.** My worry came from a probe where five cheap-model calls reported
+  zero cached tokens. The likelier explanation is a real cold cache: those prefixes (2,100 to 2,732 tokens)
+  were at or under the size where I later saw Gemini's implicit cache begin to hit (about 2,600
+  tokens, CLAIMS 9). I priced an unexplained observation as a possible reader fault at 0.35
+  instead of probing it further first.
+- **What the check does not cover.** `reportedCostUsd` is what Pi computes from the provider's
+  token counts with its own price table. Agreement shows the token fields are read correctly; it
+  does not show that list prices match the bill. The three configurations total $7.57 at list
+  prices, which I have not reconciled with Google's billing page (KNOWN_GAPS 1).
+
+### Why I predicted the wrong failures
+
+- **All three forecasts were about the provider refusing or misreporting.** None was about the
+  router's own behaviour on a long task. My probes were a few thousand tokens long, so they showed
+  me provider errors and never showed a step-down loop or a 132-call task.
+- **The three were not independent.** Each one depended on the key and on how I ran the tasks. One
+  decision (paid key, in sequence) moved two of them towards zero at once. Three forecasts that
+  share a cause carry less information than three numbers suggest.
+- **I forecast hazards, then mitigated them.** For the two I worked on between the interim and the
+  runs, the forecast was already stale when the runs started. In hindsight, a forecast of
+  "happens given the mitigation I plan" would have been about 0.1, 0.2 and 0.2. That is not a
+  score I claim; the score is 0.2575.
+- **What I would forecast now**, for a next set of tasks with this code: handoff note sent with no
+  switch following, 0.9; step down on the last call of a task, 0.6; task cost reaching the $1.50
+  ceiling, 0.5; a refused switch, 0.05.
 
 ## Failures I did not predict
 
@@ -100,12 +151,40 @@ within eight calls of stepping up. A ran at medium throughout (`thinking_level_c
 its session files). Best's 193 high-effort calls averaged 1,177 output tokens and $0.021 each; A's
 230 calls averaged 421 output tokens and $0.0094. The extra effort did not pass any task A failed.
 
-### 5. The estimator is wrong right after a switch
+### 5. The estimator is wrong right after a switch, and when returning to a model
 
 Over 345 calls the estimate's median error against reported cost is 16% (9% on the input side).
-The worst cases are the call after a step up, where the estimator still assumes a cold cache:
-`ytmusicapi` record 71 was estimated at $0.123 and cost $0.017. Output of `npm run estimates --
-traces/best`.
+Output of `npm run estimates -- traces/best`. Two cases drift, both from the same cause: the
+estimator keeps one cache state, for the model that ran last.
+
+- **The call after a step up.** It still assumes a cold cache: `ytmusicapi` record 71 was
+  estimated at $0.123 and cost $0.017, because the strong model had cached the prefix on the call
+  before.
+- **Returning to a model used earlier.** `ytmusicapi` record 70 stepped back up to the strong
+  model 60 seconds and seven calls after leaving it. The estimate assumed nothing was cached
+  ($0.173). Google reported 70,816 cached tokens of 147,728, and the call cost $0.121: the strong
+  model's earlier cache was still alive. The estimate was 43% high.
+
+### 6. One round trip, worked from the log: the step down did not pay
+
+`traces/best/sigma67__ytmusicapi-909_interface/decisions-*.jsonl`, records 62 to 71.
+
+| Record | What happened | Estimate | Reported |
+|---|---|---|---|
+| 62 | Last call on strong (high), 140,855 of 143,171 input tokens cached | | $0.0152 |
+| 63 | Step down to cheap. Cache warm, share 0.98. Stay $0.0149, switch $0.0360, payback 2 calls | $0.0360 | $0.0281 (0 cached) |
+| 64 to 69 | Six calls on cheap, about 110,000 tokens cached each | about $0.0035 | $0.0036 to $0.0041 |
+| 70 | Step back up (1 failed test run, 2 edits to one file, 2 stalled turns). Stay $0.0039, switch $0.1727, payback never | $0.1727 | $0.1210 |
+| 71 | First warm call on strong | $0.1227 | $0.0167 |
+
+- The step down cost $0.013 more than staying on that one call ($0.0281 against about $0.015) and
+  saved about $0.012 on each of the six cheap calls that followed (about $0.004 against about
+  $0.016). It had paid for itself after two calls, as estimated, and was about $0.06 ahead by
+  record 69.
+- The step back up then cost $0.121 where staying on strong throughout would have cost about
+  $0.016: $0.105 more.
+- Net: the round trip lost about $0.04, and the task still failed. A step down pays only if the
+  router does not have to come back, and nothing in the policy estimates that.
 
 ## What I would change, and have not
 

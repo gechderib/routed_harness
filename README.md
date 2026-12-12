@@ -89,7 +89,7 @@ One command runs one configuration on a list of task ids:
 ```bash
 eval/run.sh A    HELDOUT.md    # Pi pinned to the strong model, medium effort (no plugin)
 eval/run.sh B    HELDOUT.md    # Pi pinned to the cheap model (no plugin)
-eval/run.sh best HELDOUT.md    # Pi with this plugin (ROUTER_ENGINE=heuristic by default)
+eval/run.sh best HELDOUT.md    # Pi with this plugin; `heuristic` is the engine I name as best (ROUTER_ENGINE)
 ```
 
 A and B are Harbor's stock `pi` agent with no extension. On a free-tier key, add a `rate_limit`

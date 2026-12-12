@@ -52,8 +52,11 @@ paid Gemini key, tasks one at a time. `npm run collect` (`eval/collect.ts`) writ
 | H8 | The pre-call cost estimate had a median error of 16% against reported cost (9% on input) and was worst on the call after a step up | `npm run estimates -- traces/best` | Measured on 345 calls |
 | H9 | The router sent 20 handoff notes; 9 were followed by a switch and 11 were not | `traces/best/*/decisions-*.jsonl` (records with `reason: user` after the first); "Routing checkpoint" in the session files under `runs/best/*/agent/` | Measured. That the notes lengthened the tasks is my reading, not a measurement: one run per task cannot separate it from chance |
 | H10 | Best's strong calls at high effort averaged 1,177 output tokens and $0.021; A's calls averaged 421 output tokens and $0.0094 | `traces/best/*/decisions-*.jsonl`; session files under `runs/A/*/agent/` | Measured |
+| H11 | A step down on a warm 143,000-token cache was estimated at $0.0360 against $0.0149 staying, with payback in 2 calls; it cost $0.0281 and the next six cheap calls cost about $0.004 each against about $0.016 on strong | `traces/best/sigma67__ytmusicapi-909_interface/decisions-*.jsonl` records 62 to 69; worked in FAILURES.md section 6 | Measured, one case. The payback held; the round trip still lost about $0.04 because the router stepped back up at record 70 |
+| H12 | Returning to the strong model 60 seconds after leaving it read 70,816 tokens from its earlier cache, where the estimator assumed none | same file, record 70 (`actual.cacheRead`, `estimate.switchUsd` $0.1727, `actual.listCostUsd` $0.1210) | Measured once. I do not claim how long that cache survives |
 
-What I do not claim: that the router is cheaper than pinning, that it is as good as the strong model
+What I do not claim: that `heuristic` is the better engine (the `llm-judge` engine was not run on the
+held-out tasks), that the router is cheaper than pinning, that it is as good as the strong model
 beyond these two tasks, that the step-down rule works (three step downs, two on the last call of a
 task), or that the pacer mattered here (no limits were set for these runs; it was exercised only on
 a free-tier practice task that is not a held-out run).

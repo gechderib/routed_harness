@@ -151,3 +151,14 @@ Details in [FAILURES.md](FAILURES.md). The code is unchanged since the runs.
 33. **Rules never seen live.** `provider-trouble-fallback`, `backup-return`, `sensitive-floor` and
     the cost ceiling did not fire in the held-out runs (no refusals, no sensitive paths, highest
     task cost $1.48 against $1.50). They are covered by tests and hand tests only.
+34. **The second engine was not run on the held-out tasks.** Best used the `heuristic` engine on
+    every call (`ROUTER_ENGINE` default). I named it my best engine by design, because it adds no
+    cost per decision and cannot be moved by task text, not because I compared the two.
+    `llm-judge` is covered by tests and hand tests only.
+35. **The estimator tracks one cache, the last model's.** A model the task left a minute ago can
+    still hold a cache (`ytmusicapi` record 70 read 70,816 cached tokens on return). The estimate
+    assumes none, so it overstates the cost of switching back, and the policy never asks whether a
+    step down will have to be reversed.
+36. **Forecasts were not conditional on my own mitigations.** Two of the three predicted failures
+    were removed by changes I made after forecasting (turn-boundary switching; a paid key and
+    sequential runs). The Brier score of 0.2575 measures those stale numbers (FAILURES.md).

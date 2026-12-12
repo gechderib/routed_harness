@@ -71,7 +71,7 @@ turns):
 | Edits to the same file since tests last passed | 3 |
 | Turns with no new file edited and no passing test run | 4 |
 
-When at least 2 signals fire together (`step_up.signals_needed`), the router moves up one tier. On
+When at least 2 of the four signals fire at the same time (`step_up.signals_needed`; any two, in any combination), the router moves up one tier. On
 the top tier it raises reasoning effort one notch instead. The counters restart after a switch so
 the new model gets a fair start.
 
