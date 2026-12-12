@@ -107,3 +107,12 @@ change in the results.
 22. **The cheap model changed late.** Hand tests before policy 1.4.0 used Gemini 3.8 Flash as
     `cheap` (it is only twice cheaper than the strong model, which broke the pool rule). Evidence
     dated before the change describes that pool; the held-out runs use the pool in `policy.yaml`.
+23. **A and B are not completely stock Pi: they load a wait-only extension.** The Gemini key is on
+    the free tier (5 requests a minute on the strong model; 15 requests and 250,000 input tokens a
+    minute on the cheap one), and Pi 1.8.0 does not retry Google's free-tier 429, so a task ended at
+    its first refusal in all three configurations (seen on a practice task, 11 December). All three
+    now hold requests back with the same code (`src/pace.ts`; `eval/pacer.ts` for A and B, which
+    neither routes nor changes a request). Consequences: wall-clock times include the waiting and
+    say little about model speed; latency has the logged wait subtracted, which is my correction,
+    not Pi's figure; and a slow configuration is more likely to reach Harbor's task time limit.
+    Calls made by the `llm-judge` engine and by sub-tasks are not paced.

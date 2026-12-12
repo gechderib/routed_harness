@@ -91,7 +91,8 @@ Step up needs two of four signals (failed commands, failed test runs, repeated e
 turns without progress). Step down needs three clean turns, a confident engine and a payback within
 six calls, or a cold cache. Two refused calls (429, 503) in a row move the retry to a backup model
 on another provider unless a floor forbids it; the router returns once the first model has not
-refused a call for five minutes.
+refused a call for five minutes. Where `pricing.yaml` lists a per-minute limit (free tiers), requests
+wait to stay under it (`src/pace.ts`); A and B use the same code and nothing else of the plugin.
 
 ## What the engineer sees
 

@@ -7,7 +7,11 @@ Harbor 0.28.0's Pi adapter has no option to load an extension, so this subclass
 Everything else (install, invocation, token accounting, trajectory) is Harbor's unmodified code.
 
 Use:  harbor run -a eval.routed_pi:RoutedPi ...        (configuration Best)
-      harbor run -a pi ...                              (configurations A and B: no plugin)
+      harbor run -a eval.routed_pi:PacedPi ...         (configurations A and B: no plugin)
+
+PacedPi is Harbor's Pi with one extension that only waits (eval/pacer.ts): it keeps requests under
+the provider's per-minute limits listed in pricing.yaml, as the plugin does for Best. On a
+free-tier key Pi otherwise ends a task at its first 429. It does not route or change requests.
 """
 
 from __future__ import annotations
@@ -21,24 +25,25 @@ from harbor.agents.installed.pi import Pi
 
 REPO = Path(__file__).resolve().parent.parent
 REMOTE_HOME = "/tmp/routed-harness"
-REMOTE_BUNDLE = f"{REMOTE_HOME}/dist/routed-harness.js"
 
 
 class RoutedPi(Pi):
+    BUNDLE = "routed-harness.js"
+
     @staticmethod
     def name() -> str:
         return "pi-routed-harness"
 
     def build_cli_flags(self) -> str:
         flags = super().build_cli_flags()
-        return f"{flags} --extension {REMOTE_BUNDLE}".strip()
+        return f"{flags} --extension {REMOTE_HOME}/dist/{self.BUNDLE}".strip()
 
     async def run(self, instruction, environment, context) -> None:
-        bundle = REPO / "dist" / "routed-harness.js"
+        bundle = REPO / "dist" / self.BUNDLE
         if not bundle.exists():
             raise FileNotFoundError(f"{bundle} is missing: run `npm run bundle` first")
         await self.exec_as_root(environment, command=f"mkdir -p {REMOTE_HOME}/dist && chmod -R 777 {REMOTE_HOME}")
-        await environment.upload_file(bundle, REMOTE_BUNDLE)
+        await environment.upload_file(bundle, f"{REMOTE_HOME}/dist/{self.BUNDLE}")
         await environment.upload_file(REPO / "policy.yaml", f"{REMOTE_HOME}/policy.yaml")
         await environment.upload_file(REPO / "pricing.yaml", f"{REMOTE_HOME}/pricing.yaml")
         settings = {
@@ -54,3 +59,13 @@ class RoutedPi(Pi):
             await environment.upload_file(local, f"{REMOTE_HOME}/run.json")
         await self.exec_as_root(environment, command=f"chmod -R a+rX {REMOTE_HOME}")
         await super().run(instruction, environment, context)
+
+
+class PacedPi(RoutedPi):
+    """Configurations A and B: stock Pi on one pinned model, plus the wait-only extension."""
+
+    BUNDLE = "pacer.js"
+
+    @staticmethod
+    def name() -> str:
+        return "pi-paced"

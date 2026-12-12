@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run one configuration through Harbor on a list of SWE-rebench task ids.
-#   eval/run.sh A    HELDOUT.md    Pi pinned to the strongest model, default effort (no plugin)
-#   eval/run.sh B    HELDOUT.md    Pi pinned to the cheapest model (no plugin)
+#   eval/run.sh A    HELDOUT.md    Pi pinned to the strongest model, default effort (no plugin; rate-limit pacer only)
+#   eval/run.sh B    HELDOUT.md    Pi pinned to the cheapest model (no plugin; rate-limit pacer only)
 #   eval/run.sh best HELDOUT.md    Pi with the routed-harness plugin (engine: $ROUTER_ENGINE, default heuristic)
 # Task file: one task id per line. Blank lines, lines starting with # and Markdown list
 # bullets ("- id" or "- `id`") are accepted, so HELDOUT.md can be passed unchanged.
@@ -28,11 +28,12 @@ while IFS= read -r line; do
 done < "$tasks"
 [[ ${#include[@]} -gt 0 ]] || { echo "no task ids found in $tasks" >&2; exit 2; }
 
+# A and B load only eval/pacer.ts, which waits under the provider's per-minute limits and changes nothing else.
+npm run -s bundle
 case "$config" in
-  A)    agent=(-a pi -m "$STRONG") ;;
-  B)    agent=(-a pi -m "$CHEAP") ;;
-  best) npm run -s bundle
-        # Harbor starts Pi on the strong model; the plugin selects router/auto at session start.
+  A)    agent=(-a eval.routed_pi:PacedPi -m "$STRONG") ;;
+  B)    agent=(-a eval.routed_pi:PacedPi -m "$CHEAP") ;;
+  best)         # Harbor starts Pi on the strong model; the plugin selects router/auto at session start.
         agent=(-a eval.routed_pi:RoutedPi -m "$STRONG") ;;
   *) echo "unknown configuration: $config" >&2; exit 2 ;;
 esac

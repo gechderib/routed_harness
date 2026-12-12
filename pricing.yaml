@@ -14,6 +14,8 @@ models:
     cache_lifetime_sec: 3600   # docs say "best effort, up to 24h"; conservative value, checked against traces
     min_cacheable_tokens: 4096
     effort_change_keeps_cache: false   # docs: changing thinking_level invalidates the whole prefix
+    rate_limit:                # free tier, read from Google's 429 message on 11 December; remove on a paid key
+      requests_per_minute: 5
   cheap:    # google / gemini-3.1-flash-lite
     input: 0.25
     output: 1.50
@@ -22,6 +24,9 @@ models:
     cache_lifetime_sec: 3600
     min_cacheable_tokens: 4096
     effort_change_keeps_cache: false
+    rate_limit:                # free tier, read from Google's 429 messages on 11 December (15 requests, 250,000 input tokens)
+      requests_per_minute: 15
+      input_tokens_per_minute: 200000   # below the limit: the request size is an estimate (4 characters per token)
   backup:   # groq / openai/gpt-oss-120b
     input: 0.33
     output: 0.71

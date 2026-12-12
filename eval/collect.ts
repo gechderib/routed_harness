@@ -32,6 +32,10 @@ interface Call {
 	output: number;
 	latencyMs: number | null;
 }
+interface Pace {
+	atMs: number;
+	waitedMs: number;
+}
 interface Task {
 	task: string;
 	trialDir: string;
@@ -40,6 +44,8 @@ interface Task {
 	wallClockSec: number | null;
 	calls: Call[];
 	refusedCalls: number;
+	/** Seconds this task spent holding requests back for a provider's per-minute limit (pace.jsonl). */
+	pacedSec: number;
 	switches: number;
 	subtasks: number;
 	cost: { cachedInput: number; uncachedInput: number; output: number; total: number };
@@ -54,7 +60,9 @@ const seconds = (t: { started_at?: string; finished_at?: string } | null | undef
 const keyOf = (provider: unknown, model: unknown) => policy.pool.find((m) => m.provider === provider && m.id === model)?.key ?? null;
 
 /** Every LLM call Pi recorded in a session file, refused calls counted apart. */
-function readSession(file: string): { calls: Call[]; refused: number } {
+function readSession(file: string, paces: Pace[]): { calls: Call[]; refused: number } {
+	// Time a request was held back for a rate limit is not the model's latency: take it out.
+	const pacedBetween = (fromMs: number, toMs: number) => paces.reduce((n, p) => (p.atMs > fromMs && p.atMs <= toMs ? n + p.waitedMs : n), 0);
 	const calls: Call[] = [];
 	let refused = 0;
 	let previousEntryMs: number | null = null;
@@ -80,7 +88,7 @@ function readSession(file: string): { calls: Call[]; refused: number } {
 				cacheWrite: usage.cacheWrite ?? 0,
 				output: usage.output ?? 0,
 				// From the entry before (the user message or tool result that triggered the call) to the stored answer.
-				latencyMs: m?.role === "assistant" && entryMs != null && previousEntryMs != null ? entryMs - previousEntryMs : null,
+				latencyMs: m?.role === "assistant" && entryMs != null && previousEntryMs != null ? Math.max(0, entryMs - previousEntryMs - pacedBetween(previousEntryMs, entryMs)) : null,
 			});
 		}
 		if (entryMs != null) previousEntryMs = entryMs;
@@ -101,8 +109,12 @@ function readTask(trialDir: string, config: string): Task | null {
 	const sessions = files.filter((f) => f.includes("/sessions/") && f.endsWith(".jsonl"));
 	const calls: Call[] = [];
 	let refusedCalls = 0;
+	const paces: Pace[] = files
+		.filter((f) => basename(f) === "pace.jsonl")
+		.flatMap((f) => readFileSync(f, "utf8").split("\n").filter(Boolean))
+		.map((l) => JSON.parse(l) as Pace);
 	for (const s of sessions) {
-		const r = readSession(s);
+		const r = readSession(s, paces);
 		calls.push(...r.calls);
 		refusedCalls += r.refused;
 	}
@@ -110,7 +122,7 @@ function readTask(trialDir: string, config: string): Task | null {
 	// The routed configuration: copy the router's trace next to the results, with the outcome filled in.
 	let switches = 0;
 	let subtasks = 0;
-	const routerFiles = files.filter((f) => f.includes("/router/"));
+	const routerFiles = files.filter((f) => f.includes("/router/") && (config === "best" || basename(f) === "pace.jsonl"));
 	if (routerFiles.length) {
 		const dest = join(outDir, "traces", config, task);
 		mkdirSync(dest, { recursive: true });
@@ -165,6 +177,7 @@ function readTask(trialDir: string, config: string): Task | null {
 		wallClockSec: seconds(result.agent_execution),
 		calls,
 		refusedCalls,
+		pacedSec: Math.round(paces.reduce((n, p) => n + p.waitedMs, 0) / 1000),
 		switches,
 		subtasks,
 		cost,
@@ -238,7 +251,7 @@ for (const config of configs) {
 			.map(([k, n]) => `${k} ${n}`)
 			.join(
 				", ",
-			)}); total cost ${usd(cost.total)}; ${refused} calls refused by a provider; ${sum((t) => t.subtasks)} sub-tasks; ${errors} tasks ended with a Harbor error${unpriced ? `; ${unpriced} calls on a model outside the price table are NOT in the cost` : ""}.`,
+			)}); total cost ${usd(cost.total)}; ${refused} calls refused by a provider; ${sum((t) => t.pacedSec)} s spent waiting for rate limits; ${sum((t) => t.subtasks)} sub-tasks; ${errors} tasks ended with a Harbor error${unpriced ? `; ${unpriced} calls on a model outside the price table are NOT in the cost` : ""}.`,
 	);
 	summary[config] = {
 		passed,
@@ -302,15 +315,16 @@ const md = [
 	"|---|---|---|---|---|---|---|---|---|---|",
 	...rows,
 	"",
-	`**A** = Pi pinned to \`${policy.pinnedModel}\`. **B** = Pi pinned to \`${policy.routable[0].key}\`. **best** = Pi with the routed-harness plugin, policy v${policy.version}.`,
+	`**A** = Pi pinned to \`${policy.pinnedModel}\`, no plugin. **B** = Pi pinned to \`${policy.routable[0].key}\`, no plugin. **best** = Pi with the routed-harness plugin, policy v${policy.version}.`,
 	"",
 	"How to read it:",
 	"",
 	"- **Cost** is tokens reported by the provider, multiplied by the list prices in `pricing.yaml`. Every model ran on a free tier; nothing was billed.",
 	"- **Cost per passed task** is the configuration's whole cost, failed tasks included, divided by the tasks it passed.",
 	"- **Cache hit rate** is cache-read input tokens divided by all input tokens.",
-	"- **Latency** is measured from Pi's session file: from the message that triggered a call to its stored answer.",
-	"- **Wall-clock** is Harbor's agent execution time per task.",
+	"- **Rate limits**: in all three configurations requests were held back to stay under the provider's per-minute limits (`pricing.yaml`, `rate_limit`), by the same code (`src/pace.ts`). A and B load nothing else.",
+	"- **Latency** is measured from Pi's session file: from the message that triggered a call to its stored answer, minus any time the request was held back for a rate limit (`pace.jsonl`).",
+	"- **Wall-clock** is Harbor's agent execution time per task. It includes the time spent waiting for rate limits, listed per configuration below.",
 	"- One run per task and configuration: small differences are within noise.",
 	"",
 	"## Where Best did worse than A",

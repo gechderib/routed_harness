@@ -188,6 +188,10 @@ const priceSchema = z
 					cache_lifetime_sec: z.number().min(0),
 					min_cacheable_tokens: z.number().int().min(0),
 					effort_change_keeps_cache: z.boolean(),
+					rate_limit: z
+						.object({ requests_per_minute: z.number().int().min(1).optional(), input_tokens_per_minute: z.number().int().min(1).optional() })
+						.strict()
+						.optional(),
 				})
 				.strict(),
 		),
@@ -208,6 +212,7 @@ export function parsePricing(yamlText: string, policy: Policy): PriceTable {
 			cacheLifetimeSec: p.cache_lifetime_sec,
 			minCacheableTokens: p.min_cacheable_tokens,
 			effortChangeKeepsCache: p.effort_change_keeps_cache,
+			...(p.rate_limit ? { rateLimit: { requestsPerMinute: p.rate_limit.requests_per_minute, inputTokensPerMinute: p.rate_limit.input_tokens_per_minute } } : {}),
 		};
 	}
 	return table;

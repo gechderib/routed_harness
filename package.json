@@ -19,7 +19,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src tests eval",
-    "bundle": "esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/routed-harness.js --external:@earendil-works/* --external:typebox",
+    "bundle": "esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/routed-harness.js --external:@earendil-works/* --external:typebox && esbuild eval/pacer.ts --bundle --platform=node --format=esm --outfile=dist/pacer.js --external:@earendil-works/*",
     "replay": "tsx eval/replay.ts",
     "collect": "tsx eval/collect.ts",
     "estimates": "tsx eval/estimates.ts"

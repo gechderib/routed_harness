@@ -23,6 +23,7 @@ import { createEngine, ENGINE_NAMES } from "./engines/index.ts";
 import { liveNotice } from "./observe/notice.ts";
 import { buildReceipt, explainRecent, formatReceipt } from "./observe/receipt.ts";
 import { TraceWriter } from "./observe/trace.ts";
+import { Pacer, pace } from "./pace.ts";
 import { floorTier } from "./policy/decide.ts";
 import { parsePolicy, parsePricing } from "./policy/schema.ts";
 import { Router } from "./router.ts";
@@ -78,6 +79,7 @@ export default function routedHarness(pi: ExtensionAPI) {
 	let router: Router | undefined;
 	let trace: TraceWriter | undefined;
 	let subtasksRun = 0;
+	const pacer = new Pacer(Object.fromEntries(policy.pool.map((m) => [m.key, prices[m.key].rateLimit])));
 
 	const physical = (ctx: ExtensionContext, key: string) => {
 		const p = poolByKey(key);
@@ -204,6 +206,12 @@ export default function routedHarness(pi: ExtensionAPI) {
 			// Plain stays stay quiet (the footer and /route have them). A rule that stopped something is worth a line.
 			else if (["cost-ceiling", "switch-limit", "sensitive-floor", "latency-target"].includes(decision.rule)) {
 				announce(ctx, `router: ${decision.explanation}`, "warning");
+			}
+			// Free-tier limits: wait here rather than let the provider refuse the call (Pi does not retry that refusal).
+			const waitedMs = await pace(pacer, decision.choice.model, requestTokens);
+			if (waitedMs > 0) {
+				r.notePaced(waitedMs);
+				trace?.pace({ atMs: Date.now(), model: decision.choice.model, waitedMs });
 			}
 			return {
 				model: physical(ctx, decision.choice.model),

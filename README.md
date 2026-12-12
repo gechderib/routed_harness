@@ -62,7 +62,7 @@ Pi 1.8.0, loads the plugin and starts Pi with routing on.
 git clone https://github.com/gechderib/routed_harness && cd routed_harness
 cp .env.example .env            # then put your GEMINI_API_KEY and GROQ_API_KEY in it
 npm install
-npm test                        # 74 unit tests, no network
+npm test                        # 80 unit tests, no network
 scripts/sandbox.sh              # builds the container, starts Pi with routing on
 ```
 
@@ -88,10 +88,14 @@ With `pi -p` (no screen) the same lines go to stderr.
 One command runs one configuration on a list of task ids:
 
 ```bash
-eval/run.sh A    HELDOUT.md    # Pi pinned to the strong model, default effort
-eval/run.sh B    HELDOUT.md    # Pi pinned to the cheap model
+eval/run.sh A    HELDOUT.md    # Pi pinned to the strong model, default effort (no plugin)
+eval/run.sh B    HELDOUT.md    # Pi pinned to the cheap model (no plugin)
 eval/run.sh best HELDOUT.md    # Pi with this plugin (ROUTER_ENGINE=heuristic by default)
 ```
+
+All three hold requests back to stay under the per-minute limits listed in `pricing.yaml`
+(`rate_limit`), because Pi ends a task at Google's free-tier 429. A and B load only that wait
+(`eval/pacer.ts`); on a paid key, delete the `rate_limit` entries and nothing waits.
 
 Harbor writes each job to `runs/<config>/`. Then:
 

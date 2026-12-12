@@ -134,6 +134,11 @@ export class Router {
 		return decision;
 	}
 
+	/** Time spent waiting for a provider's rate limit before the request went out is not latency. */
+	notePaced(waitedMs: number): void {
+		if (this.pending) this.pending.startedMs += waitedMs;
+	}
+
 	/** Called when the provider's response (with its token counts) has arrived. */
 	recordUsage(u: ReportedUsage): void {
 		const at = this.now();

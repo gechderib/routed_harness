@@ -31,6 +31,15 @@ export class TraceWriter {
 		appendFileSync(join(this.dir, "loaded.jsonl"), `${JSON.stringify({ ts: new Date().toISOString(), event: "plugin_loaded", session: this.sessionId, ...info })}\n`);
 	}
 
+	/** One line per request held back for a provider's rate limit; eval/collect.ts takes the wait out of latency. */
+	pace(entry: { atMs: number; model: string; waitedMs: number }): void {
+		try {
+			appendFileSync(join(this.dir, "pace.jsonl"), `${JSON.stringify(entry)}\n`);
+		} catch {
+			// same rule as write(): never break the run
+		}
+	}
+
 	writeReceipt(receipt: unknown, text: string): void {
 		writeFileSync(join(this.dir, `receipt-${this.sessionId}.json`), `${JSON.stringify(receipt, null, 2)}\n`);
 		writeFileSync(join(this.dir, `receipt-${this.sessionId}.txt`), `${text}\n`);

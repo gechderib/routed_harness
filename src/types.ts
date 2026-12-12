@@ -38,6 +38,8 @@ export interface ModelPrice {
 	minCacheableTokens: number;
 	/** Does changing reasoning effort on the same model keep the cached prefix? */
 	effortChangeKeepsCache: boolean;
+	/** The provider's per-minute limits on this key, if any: requests are held back to stay under them (src/pace.ts). */
+	rateLimit?: { requestsPerMinute?: number; inputTokensPerMinute?: number };
 }
 
 export interface ModelChoice {
